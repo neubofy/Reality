@@ -320,7 +320,7 @@ fun AboutScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Source-Available", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
+                    Text("Open Source • GNU GPL v3.0", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
                     Text(
                         "View Source Code on GitHub",
                         color = MaterialTheme.colorScheme.secondary,
@@ -331,7 +331,7 @@ fun AboutScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable { onUrlClick(AboutActivity.PRIVACY_POLICY) }.padding(8.dp)
                     )
-                    Text("© 2026 Neubofy. All rights reserved.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
+                    Text("© 2026 Neubofy • Licensed under GNU GPL v3.0", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
                     Text("Made with ❤️ in India", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
             }

@@ -883,15 +883,6 @@ export default function TapashyaPage() {
                 })()}
             </div>
 
-            <div className="mt-8 bg-white/5 backdrop-blur-md rounded-2xl p-4 shadow-2xl shadow-black/80 border border-white/10">
-              <p className="text-sm text-gray-300 font-bold mb-1">🔓 100% Transparent</p>
-              <p className="text-xs text-gray-400 mb-2">This page is fully source-available.</p>
-              <ul className="list-disc pl-6 space-y-1 text-xs text-gray-400">
-                <li>View code: <a href="https://github.com/neubofy/Reality" className="text-neural-cyan hover:underline">https://github.com/neubofy/Reality</a></li>
-                <li>Report issues: <a href="https://github.com/neubofy/Reality/issues" className="text-neural-cyan hover:underline">https://github.com/neubofy/Reality/issues</a></li>
-                <li>Audit infrastructure: Zero backend servers — app, website, and CI/CD are public</li>
-              </ul>
-            </div>
         </div>
 
       </main>
