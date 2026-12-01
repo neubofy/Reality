@@ -118,7 +118,7 @@ const FAQ_ITEMS = [
 ];
 
 export default async function Home() {
-  let latestVersion = '1.1.1';
+  let latestVersion = '1.2.0';
   let downloadCount = '1000+';
 
   try {

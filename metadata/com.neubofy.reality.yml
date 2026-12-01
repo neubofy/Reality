@@ -11,50 +11,48 @@ Changelog: https://github.com/neubofy/Reality/releases
 
 AutoName: Reality
 
-Summary: Military-grade app blocker with unbreakable Strict Mode
+Summary: Open-source Android discipline system with Nightly Protocol and Strict Mode
 
 Description: |
-  Reality is the world's most powerful, private, and unbreakable focus app.
-  
-  Unlike other blockers that are easy to bypass, Reality features military-grade
-  protection that prevents you from cheating on yourself.
-  
+  Reality is a free, open-source (GNU GPL v3.0) discipline system for Android
+  built with zero developer backend servers.
+
+  It goes beyond a basic app blocker by combining app & website blocking,
+  anti-bypass Strict Mode, Tapasya deep focus, habits, sleep schedules,
+  Google Calendar auto-sync, and Nightly Protocol — writing your daily diary,
+  reports, and next-day plans straight into your own Google Drive & Docs.
+
   <b>Key Features:</b>
-  
-  * <b>Unbreakable Strict Mode</b> - Timer Lock (up to 20 days), Password Lock
-    with 24-hour recovery cooldown, and anti-uninstall protection
-  * <b>Intelligent App Blocking</b> - Block any app with O(1) lookup performance,
-    per-app time limits, and smart app groups
-  * <b>Universal Website Blocking</b> - Works across all browsers including Chrome,
-    Firefox, Brave, Edge, and Samsung Internet
-  * <b>Advanced Scheduling</b> - Google Calendar sync, bedtime mode, and custom
-    focus sessions
-  * <b>Smart Reminders</b> - Full-screen alarms with deep link support
-  * <b>Usage Analytics</b> - Beautiful charts showing your screen time
-  
-  <b>Privacy First:</b>
-  
-  * No account required - we don't know who you are
-  * Zero internet permission for core blocking
-  * No personal data collection, no ads
-  * 99.9% source-available (Custom Proprietary License)
-  * All data stays on your device
-  
-  <b>Permissions Transparency:</b>
-  
-  * Accessibility Service - Required to detect and block apps/websites
-  * Usage Stats - Calculate and display screen time statistics
-  * Display Over Apps - Show block screens
-  * Device Admin - Optional, prevents uninstallation in Strict Mode
-  * Calendar - Optional, sync focus with calendar events
+
+  * <b>Nightly Protocol</b> - Writes your daily diary, report, and next-day plan
+    into your own Google Drive & Docs and syncs only needed metadata to Google
+    Calendar & Tasks so Google Gemini works natively on your own data
+  * <b>BYOK Multi-Provider AI</b> - Plug in your own key (15+ providers) or local
+    Ollama/LM Studio for automated nightly generation
+  * <b>Strict Mode (Anti-Bypass)</b> - Timer Lock, Password Lock, and optional
+    Device Admin anti-uninstall protection
+  * <b>App, Group & Website Blocker</b> - Per-app daily limits, App Groups,
+    browser URL blocking, and short-form feed blocking
+  * <b>Tapasya Deep Focus + Web Sync</b> - AMOLED focus timer with pause limits
+    and desktop QR sync at reality.neubofy.in/tapashya
+  * <b>Habits, Bedtime & Health Connect</b> - Habits, bedtime blocking, smart
+    wake-up alarms, and local Health Connect stats
+  * <b>Encrypted Drive Backups</b> - On-device PBKDF2-HMAC-SHA256 + AES-256-GCM
+    encryption with your personal passphrase
+
+  <b>Privacy & Open Source:</b>
+
+  * Zero developer backend servers, no Cloudflare Workers, no subscriptions
+  * 100% open source under GNU GPL v3.0
+  * Credentials stored locally in Android EncryptedSharedPreferences
 
 RepoType: git
 Repo: https://github.com/neubofy/Reality.git
 
 Builds:
-  - versionName: 1.0.1
-    versionCode: 12
-    commit: v1.0.1
+  - versionName: 1.2.0
+    versionCode: 32
+    commit: v1.2.0
     subdir: app
     submodules: true
     sudo:
@@ -66,5 +64,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.0.1
-CurrentVersionCode: 12
+CurrentVersion: 1.2.0
+CurrentVersionCode: 32
