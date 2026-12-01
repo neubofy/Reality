@@ -31,7 +31,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Why do we need Google permissions?"
+                android:text="Why Reality uses your Google account"
                 android:textSize="22sp"
                 android:textStyle="bold"
                 android:fontFamily="monospace"
@@ -41,7 +41,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Privacy First Architecture"
+                android:text="Zero Developer Backend"
                 android:textStyle="bold"
                 android:fontFamily="monospace"
                 android:layout_marginTop="8dp"
@@ -52,13 +52,13 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
                 android:fontFamily="sans-serif-light"
-                android:text="We DO NOT store any of your data on our server. Not your email, not your tokens, nothing. Everything stays inside the Reality app on your device, completely local and encrypted.\n\nWe use a completely Serverless architecture (Cloudflare Workers) to securely generate an irreversible User ID and Password using a one-way mathematical hash of your email. \n\nNo one can reverse your User ID to get your email. From then on, any AI features, Elite Membership, or verification only uses that anonymous User ID."
+                android:text="Reality does not run any Neubofy backend servers, Cloudflare Workers, or user databases. Your OAuth tokens, AI keys, and backup passphrase stay encrypted locally on your device in EncryptedSharedPreferences. Your phone talks directly to Google APIs — never through us."
                 android:layout_marginBottom="24dp"/>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Why such high permissions?"
+                android:text="Putting the Google Platform to Work"
                 android:textStyle="bold"
                 android:fontFamily="monospace"
                 android:layout_marginBottom="4dp"/>
@@ -68,13 +68,13 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
                 android:fontFamily="sans-serif-light"
-                android:text="Reality is deeply integrated with Google Drive, Google Tasks, and Google Calendar. By integrating directly with Google instead of building our own custom storage servers, you unlock massive benefits:\n\n• Google Workspace AI: Summarize complex reports natively since your reports live in Google Drive.\n• You can use Gemini in Google Docs directly alongside our Reality plan generation features.\n• Huge, free 15GB Storage that keeps the Reality app size incredibly small on your phone (around 150MB) even after years of continuous use!\n• Seamless Cross-Device Syncing of all your plans, reports, tasks, and calendars, entirely without trusting our servers with your personal data."
+                android:text="You already have a Google account and 15 GB of free storage — instead of building another siloed server you have to pay for and trust, Reality uses Google Drive, Docs, Calendar, and Tasks as your personal backend:\n\n• Nightly Protocol on Any Device: Reality writes your daily diary, reports, and next-day plans directly into your own Google Drive and Google Docs so you can read or edit them from your phone, laptop, or tablet.\n• Clean Calendar &amp; Tasks Sync: Only the schedule and task metadata you actually need is synced to Google Calendar and Google Tasks.\n• Native Google Gemini Inside Your Account: Because your diary, plans, reports, calendar, and tasks all live cleanly inside your own Google account, Google Gemini inside Drive and Docs can read your real history and help you act on it directly — better than any custom in-app chatbot, and mostly free."
                 android:layout_marginBottom="24dp"/>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Extremely Low Cost"
+                android:text="Free &amp; Open Source (GPL v3)"
                 android:textStyle="bold"
                 android:fontFamily="monospace"
                 android:layout_marginBottom="4dp"/>
@@ -84,7 +84,7 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
                 android:fontFamily="sans-serif-light"
-                android:text="Because we don't have to pay massive cloud storage and server bills to hold millions of users' data, our subscription cost is incredibly low. You get the ultimate private productivity OS directly on your phone."
+                android:text="Because we don't pay server or storage bills to host user data, Reality costs nothing to run and stays completely free and open source under the GNU GPL v3.0 license. No subscriptions, no paywalls, and you can inspect every line of code on GitHub."
                 android:layout_marginBottom="16dp"/>
 
         </LinearLayout>

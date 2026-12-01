@@ -207,7 +207,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Your Google connection is entirely yours. We NEVER see or store your Google data, tasks, calendar events, or access tokens—everything remains encrypted locally on your phone.\n\n• Zero-Server Architecture: Reality operates completely without traditional database servers. We use serverless Cloudflare Workers solely to securely manage subscription validation and cryptographic edge routing. All identity checks are computed on-the-fly via cryptography; we have no central database containing your habits."
+                        android:text="• Zero Developer Backend: Reality has no developer servers, no Cloudflare Workers, and no central database. Your OAuth tokens, AI keys, and backup passphrase stay encrypted locally on your phone.\n\n• Your Own Google Account as Your Backend: Nightly Protocol writes your diaries, plans, and reports straight into your own Google Drive &amp; Docs and syncs only the needed metadata to Google Calendar &amp; Tasks—readable on any device and ready for Google Gemini inside your own Workspace."
                         android:textSize="12sp"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:lineSpacingMultiplier="1.2"/>
