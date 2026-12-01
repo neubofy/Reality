@@ -11,40 +11,31 @@ Changelog: https://github.com/neubofy/Reality/releases
 
 AutoName: Reality
 
-Summary: Open-source Android discipline system with Nightly Protocol and Strict Mode
+Summary: Your discipline system, running on your own Google account
 
 Description: |
-  Reality is a free, open-source (GNU GPL v3.0) discipline system for Android
-  built with zero developer backend servers.
-
-  It goes beyond a basic app blocker by combining app & website blocking,
-  anti-bypass Strict Mode, Tapasya deep focus, habits, sleep schedules,
-  Google Calendar auto-sync, and Nightly Protocol — writing your daily diary,
-  reports, and next-day plans straight into your own Google Drive & Docs.
+  Reality is a free, open-source (GNU GPL v3.0) Android discipline system built
+  with zero developer backend servers. It talks directly to your own Google Drive,
+  Docs, Calendar, and Tasks — Neubofy never sits in between and controls nothing.
 
   <b>Key Features:</b>
 
-  * <b>Nightly Protocol</b> - Writes your daily diary, report, and next-day plan
-    into your own Google Drive & Docs and syncs only needed metadata to Google
-    Calendar & Tasks so Google Gemini works natively on your own data
-  * <b>BYOK Multi-Provider AI</b> - Plug in your own key (15+ providers) or local
-    Ollama/LM Studio for automated nightly generation
-  * <b>Strict Mode (Anti-Bypass)</b> - Timer Lock, Password Lock, and optional
-    Device Admin anti-uninstall protection
-  * <b>App, Group & Website Blocker</b> - Per-app daily limits, App Groups,
-    browser URL blocking, and short-form feed blocking
-  * <b>Tapasya Deep Focus + Web Sync</b> - AMOLED focus timer with pause limits
-    and desktop QR sync at reality.neubofy.in/tapashya
-  * <b>Habits, Bedtime & Health Connect</b> - Habits, bedtime blocking, smart
-    wake-up alarms, and local Health Connect stats
-  * <b>Encrypted Drive Backups</b> - On-device PBKDF2-HMAC-SHA256 + AES-256-GCM
-    encryption with your personal passphrase
-
-  <b>Privacy & Open Source:</b>
-
-  * Zero developer backend servers, no Cloudflare Workers, no subscriptions
-  * 100% open source under GNU GPL v3.0
-  * Credentials stored locally in Android EncryptedSharedPreferences
+  * <b>6-Step Nightly Protocol (10 PM–12 AM)</b> - Collects today's usage stats,
+    habits, tasks, calendar, and Health Connect; creates a smart Google Docs diary
+    with pointed questions; checks honesty and scores with XP (rejecting lazy
+    answers); opens your essay-style plan Doc from a repeating template; uses AI
+    to apply tomorrow's sleep time, alarm, tasks, study sessions, and distraction
+    limits; and saves a daily PDF report to your Google Drive
+  * <b>App &amp; Website Blocker + Strict Mode</b> - Optimized Accessibility Service
+    blocker with timer/password Strict Mode locks and Calendar-synced auto-blocking
+    plus automatic Do Not Disturb during study sessions
+  * <b>Tapasya Clock</b> - Built by Neubofy with target duration, auto-stop break
+    limit, and strict 15-minute backward rounding (44m logs as 30m; 45-59m logs as
+    45m), plus Tapasya Web QR sync
+  * <b>Sleep Schedule, Sensor Tracking &amp; Math Alarm</b> - Auto Grayscale and DND
+    at bedtime, phone-sensor sleep tracking, and a multiplication wake-up alarm
+  * <b>Habit Tracker, XP &amp; Encrypted Drive Backups</b> - Daily habits, unified XP,
+    and on-device PBKDF2-HMAC-SHA256 + AES-256-GCM Drive backups
 
 RepoType: git
 Repo: https://github.com/neubofy/Reality.git
