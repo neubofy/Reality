@@ -679,75 +679,116 @@ class MainActivity : BaseActivity() {
             startActivity(intent, options.toBundle())
         }
         
-        // Menu Button - Show modern bottom sheet menu
+        // Top Header Settings Shortcut
+        binding.btnHeaderSettings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java), options.toBundle())
+        }
+
+        // Quick Access Strip (1-tap access to core daily tools)
+        binding.btnQuickNightly.setOnClickListener {
+            startActivity(Intent(this, NightlyActivity::class.java), options.toBundle())
+        }
+        binding.btnQuickHabits.setOnClickListener {
+            startActivity(Intent(this, HabitTrackerActivity::class.java), options.toBundle())
+        }
+        binding.btnQuickSleep.setOnClickListener {
+            startActivity(Intent(this, SmartSleepActivity::class.java), options.toBundle())
+        }
+        binding.btnQuickStrict.setOnClickListener {
+            startActivity(Intent(this, StrictModeActivity::class.java), options.toBundle())
+        }
+
+        // Menu Button - Categorized All Features bottom sheet
         binding.btnInfo.setOnClickListener { _ ->
             val featureManager = com.neubofy.reality.utils.FeatureManager(this)
             val bottomSheetDialog = com.google.android.material.bottomsheet.BottomSheetDialog(this)
             val sheetView = LayoutInflater.from(this).inflate(R.layout.layout_home_menu, null)
             val container = sheetView.findViewById<android.widget.LinearLayout>(R.id.ll_menu_container)
-            
-            data class MenuItem(val icon: Int, val title: String, val action: () -> Unit)
-            
-            val menuItems = mutableListOf<MenuItem>()
-            
-            menuItems.add(MenuItem(R.drawable.baseline_settings_24, "Settings") {
-                startActivity(Intent(this, SettingsActivity::class.java), options.toBundle())
-            })
-            
-            menuItems.add(MenuItem(R.drawable.baseline_check_circle_24, "Habit Tracker") {
-                startActivity(Intent(this, HabitTrackerActivity::class.java))
-            })
-            
-            if (featureManager.isHealthConnectEnabled()) {
-                menuItems.add(MenuItem(R.drawable.baseline_favorite_24, "Health Dashboard") {
-                    startActivity(Intent(this, HealthDashboardActivity::class.java))
-                })
-            }
-            menuItems.add(MenuItem(R.drawable.ic_palette, "Appearance") {
-                startActivity(Intent(this, AppearanceActivity::class.java))
-            })
-            if (true) {
-                menuItems.add(MenuItem(R.drawable.baseline_restore_24, "Backup & Restore") {
-                    startActivity(Intent(this, BackupRestoreActivity::class.java))
-                })
-                menuItems.add(MenuItem(R.drawable.baseline_bedtime_24, "Nightly Protocol") {
-                    startActivity(Intent(this, NightlyActivity::class.java))
-                })
-            }
-            menuItems.add(MenuItem(R.drawable.baseline_info_24, "About Reality") {
-                startActivity(Intent(this, AboutActivity::class.java))
-            })
-            menuItems.add(MenuItem(R.drawable.baseline_schedule_24, "Sleep & Alarm") {
-                startActivity(Intent(this, SmartSleepActivity::class.java))
-            })
-            menuItems.add(MenuItem(R.drawable.baseline_public_24, "Reality Website") {
-                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://reality.neubofy.in"))
-                startActivity(intent)
-            })
 
-            for (item in menuItems) {
+            data class MenuItem(val icon: Int, val title: String, val subtitle: String, val action: () -> Unit)
+
+            fun addSectionHeader(label: String, isFirst: Boolean = false) {
+                val tv = TextView(this).apply {
+                    text = label
+                    textSize = 11f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    letterSpacing = 0.08f
+                    val typedValue = android.util.TypedValue()
+                    theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true)
+                    setTextColor(typedValue.data)
+                    val topPad = if (isFirst) 4 else 16
+                    val density = resources.displayMetrics.density
+                    setPadding((4 * density).toInt(), (topPad * density).toInt(), 0, (6 * density).toInt())
+                }
+                container.addView(tv)
+            }
+
+            fun addMenuItem(item: MenuItem) {
                 val itemView = LayoutInflater.from(this).inflate(R.layout.item_home_menu, container, false)
-                val ivIcon = itemView.findViewById<ImageView>(R.id.iv_icon)
-                val tvTitle = itemView.findViewById<TextView>(R.id.tv_title)
-                
-                ivIcon.setImageResource(item.icon)
-                tvTitle.text = item.title
-                
+                itemView.findViewById<ImageView>(R.id.iv_icon).setImageResource(item.icon)
+                itemView.findViewById<TextView>(R.id.tv_title).text = item.title
+                itemView.findViewById<TextView>(R.id.tv_subtitle).text = item.subtitle
                 itemView.setOnClickListener {
                     bottomSheetDialog.dismiss()
                     item.action()
                 }
-                
-                // Add LinearLayout LayoutParams to make it match parent width
-                val params = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                itemView.layoutParams = params
-                
                 container.addView(itemView)
             }
-            
+
+            // 1. Daily Discipline
+            addSectionHeader("DAILY DISCIPLINE", isFirst = true)
+            addMenuItem(MenuItem(R.drawable.baseline_bedtime_24, "Nightly Protocol", "6-step evening diary, plan & PDF report") {
+                startActivity(Intent(this, NightlyActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_timer_24, "Tapasya Clock", "Deep focus timer with 15-min rounding") {
+                startActivity(Intent(this, TapasyaActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_check_circle_24, "Habit Tracker", "Daily habits, streaks & XP") {
+                startActivity(Intent(this, HabitTrackerActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_schedule_24, "Sleep & Math Alarm", "Sensor sleep & multiplication wake-up") {
+                startActivity(Intent(this, SmartSleepActivity::class.java))
+            })
+            if (featureManager.isHealthConnectEnabled()) {
+                addMenuItem(MenuItem(R.drawable.baseline_favorite_24, "Health Dashboard", "Steps, sleep & screen-time balance") {
+                    startActivity(Intent(this, HealthDashboardActivity::class.java))
+                })
+            }
+
+            // 2. Blocking & Protection
+            addSectionHeader("BLOCKING & PROTECTION")
+            addMenuItem(MenuItem(R.drawable.baseline_lock_24, "Strict Mode", "Lock rules & prevent impulse uninstall") {
+                startActivity(Intent(this, StrictModeActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_shield_24, "Permissions", "Accessibility, Usage & Device Admin") {
+                startActivity(Intent(this, PermissionManagerActivity::class.java))
+            })
+
+            // 3. Google Account & Data
+            addSectionHeader("GOOGLE ACCOUNT & DATA")
+            addMenuItem(MenuItem(R.drawable.baseline_account_circle_24, "Google Profile & Sync", "Drive, Docs, Calendar & Tasks") {
+                startActivity(Intent(this, ProfileActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_restore_24, "Backup & Restore", "Encrypted Google Drive backups") {
+                startActivity(Intent(this, BackupRestoreActivity::class.java))
+            })
+
+            // 4. App & Preferences
+            addSectionHeader("APP & PREFERENCES")
+            addMenuItem(MenuItem(R.drawable.baseline_settings_24, "Settings", "Blocker, Calendar sync & preferences") {
+                startActivity(Intent(this, SettingsActivity::class.java), options.toBundle())
+            })
+            addMenuItem(MenuItem(R.drawable.ic_palette, "Appearance", "Themes, colors & personalization") {
+                startActivity(Intent(this, AppearanceActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_info_24, "About Reality", "Version, GNU GPL v3.0 & support") {
+                startActivity(Intent(this, AboutActivity::class.java))
+            })
+            addMenuItem(MenuItem(R.drawable.baseline_public_24, "Reality Website", "reality.neubofy.in & Tapasya Web") {
+                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://reality.neubofy.in"))
+                startActivity(intent)
+            })
+
             bottomSheetDialog.setContentView(sheetView)
             bottomSheetDialog.show()
         }
