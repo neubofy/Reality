@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getTokenCookie, setTokenCookie } from '@/lib/tokenCookie';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
     const tokenData = await getTokenCookie();
 
     if (!tokenData || !tokenData.access_token) {
@@ -11,10 +11,10 @@ export async function GET() {
     const accessToken = tokenData.access_token;
 
     try {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date();
-        endOfDay.setHours(23, 59, 59, 999);
+        const qMin = req.nextUrl.searchParams.get('timeMin');
+        const qMax = req.nextUrl.searchParams.get('timeMax');
+        const startOfDay = qMin && !isNaN(Date.parse(qMin)) ? new Date(qMin) : (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
+        const endOfDay = qMax && !isNaN(Date.parse(qMax)) ? new Date(qMax) : (() => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; })();
 
         // Fetch events with timeout controller
         const controller = new AbortController();
@@ -66,10 +66,14 @@ export async function GET() {
             
             await setTokenCookie(tokenData);
 
-            // Retry the original request with the new token
+            // Retry the original request with timeout
+            const retryController = new AbortController();
+            const retryTimeoutId = setTimeout(() => retryController.abort(), 10000);
             const retryRes = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${startOfDay.toISOString()}&timeMax=${endOfDay.toISOString()}&singleEvents=true&orderBy=startTime`, {
                 headers: { Authorization: `Bearer ${tokenData.access_token}` },
+                signal: retryController.signal,
             });
+            clearTimeout(retryTimeoutId);
 
             if (!retryRes.ok) {
                  return NextResponse.json({ error: 'Failed to fetch calendar after refresh' }, { status: 500 });

@@ -137,7 +137,8 @@ object GoogleDriveManager {
                 ?: throw IllegalStateException("Not signed in")
             
             // Check if folder exists
-            val query = "name = '$folderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            val safeFolder = folderName.replace("\\", "\\\\").replace("'", "\\'")
+            val query = "name = '$safeFolder' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
             val existing = service.files().list()
                 .setQ(query)
                 .setFields("files(id, name)")

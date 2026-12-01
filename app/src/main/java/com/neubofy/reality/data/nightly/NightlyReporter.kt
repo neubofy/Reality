@@ -5,7 +5,6 @@ import com.neubofy.reality.data.db.NightlySession
 import com.neubofy.reality.data.repository.NightlyRepository
 import com.neubofy.reality.utils.NightlyAIHelper
 import com.neubofy.reality.data.model.DaySummary
-import com.neubofy.reality.ui.activity.AISettingsActivity
 import java.time.LocalDate
 
 class NightlyReporter(private val context: Context) {
@@ -17,7 +16,7 @@ class NightlyReporter(private val context: Context) {
         planContent: String
     ): String {
         // Fetch AI Settings
-        val userIntro = AISettingsActivity.getUserIntroduction(context) ?: ""
+        val userIntro = com.neubofy.reality.utils.NightlyAIHelper.getUserIntroduction(context) ?: ""
         val nightlyModel = com.neubofy.reality.utils.SecurePreferences.get(context, "ai_prefs").getString("nightly_model", "@cf/openai/gpt-oss-120b") ?: "@cf/openai/gpt-oss-120b"
         
         if (nightlyModel.isNullOrEmpty()) {

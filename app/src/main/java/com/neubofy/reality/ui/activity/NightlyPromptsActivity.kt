@@ -169,7 +169,7 @@ class NightlyPromptsActivity : BaseActivity() {
         }
 
         binding.btnAiSettings.setOnClickListener {
-            startActivity(Intent(this, AISettingsActivity::class.java))
+            startActivity(Intent(this, NightlySettingsActivity::class.java))
         }
     }
 

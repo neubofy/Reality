@@ -5,7 +5,6 @@ import { BookOpen } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import rehypeRaw from 'rehype-raw';
 
 export default function ReadmePage() {
   const [readmeContent, setReadmeContent] = useState('');
@@ -30,7 +29,6 @@ export default function ReadmePage() {
             {readmeContent ? (
               <ReactMarkdown
                 remarkPlugins={[remarkGfm, remarkBreaks]}
-                rehypePlugins={[rehypeRaw]}
                 components={{
                   img: ({node, ...props}) => <img style={{maxWidth: '100%', height: 'auto', borderRadius: '0.5rem', marginTop: '1rem', marginBottom: '1rem'}} {...props} />
                 }}

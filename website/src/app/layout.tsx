@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
 import Link from 'next/link';
 import Image from 'next/image';
-import { Crown } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/next';
 import MobileNav from './MobileNav';
 import "./globals.css";
@@ -11,11 +10,11 @@ const outfit = Outfit({ subsets: ["latin"], weight: ["400", "500", "600", "700",
 
 export const metadata: Metadata = {
   title: "Reality - Best Focus & Discipline App | Productivity OS & App Blocker",
-  description: "Stop managing your life. Start commanding it with Reality, the best focus and discipline app. A highly private, secure, and modern productivity OS with cross-platform deep support. Maintain a better disciplined lifestyle with our powerful app blocker and AI features. 100% Source-Available.",
-  keywords: ["best focus and discipline app", "productivity app", "app blocker", "better disciplined lifestyle", "modern features", "cross-platform deep support", "highly private and secure", "cheap subscription"],
+  description: "Stop managing your life. Start commanding it with Reality, the best focus and discipline app. A highly private, secure, and modern productivity OS with cross-platform deep support. Maintain a better disciplined lifestyle with our powerful app blocker and AI features. 100% Free, Zero-Backend, and Source-Available.",
+  keywords: ["best focus and discipline app", "productivity app", "app blocker", "better disciplined lifestyle", "modern features", "cross-platform deep support", "highly private and secure", "100% free"],
   openGraph: {
     title: "Reality - Best Focus & Discipline App | Productivity OS & App Blocker",
-    description: "Reality is a local-first, zero-tamper focus operating system for Android featuring Room ORM, local encryption, BYOC Google OAuth sync, and Model Context Protocol routing.",
+    description: "Reality is a local-first, zero-tamper focus operating system for Android featuring Room ORM, local encryption, BYOC Google OAuth sync, and BYOK multi-provider Nightly Protocol AI.",
     url: "https://reality.neubofy.in",
     siteName: "Reality",
     images: [
@@ -32,7 +31,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Reality - Best Focus & Discipline App | Productivity OS & App Blocker",
-    description: "Reality is a local-first, zero-tamper focus operating system for Android featuring Room ORM, local encryption, BYOC Google OAuth sync, and Model Context Protocol routing.",
+    description: "Reality is a local-first, zero-tamper focus operating system for Android featuring Room ORM, local encryption, BYOC Google OAuth sync, and BYOK multi-provider Nightly Protocol AI.",
     images: ["https://reality.neubofy.in/dashboard_mockup.png"],
   },
   robots: {
@@ -95,7 +94,6 @@ export default function RootLayout({
               <div className="hidden sm:ml-6 sm:flex sm:space-x-8 font-mono text-sm">
                 <Link href="/" className="text-gray-300 hover:text-neural-cyan transition-colors px-3 py-2 rounded-md font-medium">HOME</Link>
                 <Link href="/tapashya" className="text-gray-300 hover:text-neural-cyan transition-colors px-3 py-2 rounded-md font-medium border border-neural-cyan/30 rounded-lg">TAPASYA WEB</Link>
-                <Link href="/promembers" className="text-gray-300 hover:text-yellow-500 transition-colors px-3 py-2 rounded-md font-medium border border-yellow-500/30 rounded-lg flex items-center gap-2"><Crown size={14}/> PRO MEMBERS</Link>
 
                 <Link href="/privacypolicy" className="text-gray-400 hover:text-white transition-colors px-3 py-2 rounded-md font-medium">PRIVACY</Link>
               </div>
@@ -113,7 +111,6 @@ export default function RootLayout({
                 <div className="flex flex-wrap justify-center gap-6 mb-8 font-mono text-sm">
                     <Link href="/" className="text-gray-400 hover:text-neural-cyan transition-colors">Home</Link>
                     <Link href="/tapashya" className="text-gray-400 hover:text-neural-cyan transition-colors">Tapasya Web Sync</Link>
-                    <Link href="/promembers" className="text-gray-400 hover:text-yellow-500 transition-colors">Pro Members</Link>
 
                     <Link href="/privacypolicy" className="text-gray-400 hover:text-white transition-colors">Privacy Policy</Link>
                     <Link href="/termsofservice" className="text-gray-400 hover:text-white transition-colors">Terms of Service</Link>

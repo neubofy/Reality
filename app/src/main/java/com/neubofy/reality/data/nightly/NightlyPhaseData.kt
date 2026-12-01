@@ -7,7 +7,6 @@ import com.neubofy.reality.data.repository.NightlyRepository
 import com.neubofy.reality.google.GoogleDocsManager
 import com.neubofy.reality.google.GoogleDriveManager
 import com.neubofy.reality.google.GoogleAuthManager
-import com.neubofy.reality.ui.activity.AISettingsActivity
 import com.neubofy.reality.utils.NightlyAIHelper
 import com.neubofy.reality.utils.TerminalLogger
 import com.neubofy.reality.health.HealthManager
@@ -310,7 +309,7 @@ class NightlyPhaseData(
 
         if (includeQuestions) {
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_CREATE_DIARY, "Generating AI reflection questions...", listener)
-            val userIntro = AISettingsActivity.getUserIntroduction(context) ?: ""
+            val userIntro = com.neubofy.reality.utils.NightlyAIHelper.getUserIntroduction(context) ?: ""
             val nightlyModel = com.neubofy.reality.utils.SecurePreferences.get(context, "ai_prefs").getString("nightly_model", "@cf/openai/gpt-oss-120b") ?: "@cf/openai/gpt-oss-120b"
 
             if (nightlyModel.isEmpty()) {

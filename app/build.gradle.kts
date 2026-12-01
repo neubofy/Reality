@@ -34,13 +34,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
         setProperty("archivesBaseName", "Reality-v${versionName}")
-        
-        val workerUrl = localProperties.getProperty("WORKER_URL") ?: ""
-        buildConfigField("String", "WORKER_URL", "\"$workerUrl\"")
-        val aiUrl = localProperties.getProperty("AI_URL") ?: ""
-        buildConfigField("String", "AI_URL", "\"$aiUrl\"")
-        val notificationWorkerUrl = localProperties.getProperty("NOTIFICATION_WORKER_URL") ?: ""
-        buildConfigField("String", "NOTIFICATION_WORKER_URL", "\"$notificationWorkerUrl\"")
 
         val buildTimestamp = System.currentTimeMillis()
         buildConfigField("Long", "BUILD_TIMESTAMP", "${buildTimestamp}L")
@@ -133,7 +126,7 @@ android {
     
     lint {
         checkReleaseBuilds = true
-        abortOnError = false
+        abortOnError = true
     }
 }
 
@@ -236,7 +229,6 @@ dependencies {
 
     // Firebase Cloud Messaging & Crashlytics
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.auth)
     implementation(libs.play.services.auth)

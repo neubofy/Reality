@@ -5,7 +5,6 @@ import { Download, Package, FileCode } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import rehypeRaw from 'rehype-raw';
 
 export default function DownloadPage() {
   const [releaseData, setReleaseData] = useState<any>(null);
@@ -74,7 +73,6 @@ export default function DownloadPage() {
                     <div className="prose prose-invert prose-neural max-w-none">
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm, remarkBreaks]}
-                            rehypePlugins={[rehypeRaw]}
                             components={{
                               img: ({node, ...props}) => <img style={{maxWidth: '100%', height: 'auto', borderRadius: '0.5rem'}} {...props} />
                             }}

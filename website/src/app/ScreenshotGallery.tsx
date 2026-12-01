@@ -30,14 +30,13 @@ const SCREENS: ScreenItem[] = [
   { id: 'dashboard', title: 'Life OS Dashboard', img: '/dashboard_mockup.png', desc: 'Central metric console showing active focus scores, XP delta levels, and local database sync trackers.', icon: Layout },
   { id: 'tapasya', title: 'Tapasya Focus Timer', img: '/tapasya_timer_mockup.png', desc: 'Rigid focus screen enforcing Amoled DND parameters and tracking Effective Focus in 15-minute segments.', icon: Zap },
   { id: 'nightly', title: 'Nightly Protocol', img: '/nightly_protocol_mockup.png', desc: 'The step-by-step evening checklist interface managing Google workspace enqueues.', icon: Moon },
-  { id: 'settings', title: 'Settings Console', img: '/settings_mockup.png', desc: 'Clean menu categorizing features, blocking configurations, sleep mode, and AI setups.', icon: Settings },
+  { id: 'settings', title: 'Settings Console', img: '/settings_mockup.png', desc: 'Simple settings for app blocking, Strict Mode, Calendar Auto-Sync, sleep mode, and backup encryption.', icon: Settings },
   { id: 'usage', title: 'Usage Statistics', img: '/usage_stats_mockup.png', desc: 'Real-time on-device analytics tracking todays and 7-day screen limits per package.', icon: Activity },
   { id: 'progress', title: 'XP Analytics', img: '/progress_mockup.png', desc: 'Visualized user level metrics showing progression histories and focus segments.', icon: TrendingUp },
-  { id: 'profile', title: 'Google Profile Sync', img: '/profile_mockup.png', desc: 'Status trackers for Google Calendar, Docs, Tasks, Drive integration and Cloudflare Secure IDs.', icon: User },
-  { id: 'ai', title: 'Reality AI Assistant', img: '/ai_chat_mockup.png', desc: 'Direct chat dialogue module with the local assistant resolving queries.', icon: Brain },
+  { id: 'profile', title: 'Google Profile Sync', img: '/profile_mockup.png', desc: 'Connect your own Google account to sync Calendar, Tasks, Docs, and encrypted Drive backups.', icon: User },
   { id: 'tapasya_settings', title: 'Tapasya Settings', img: '/tapasya_settings_mockup.png', desc: 'Target time, pause limit limits, and app blocking checkboxes.', icon: Sliders },
   { id: 'permissions', title: 'Permission Board', img: '/permissions_mockup.png', desc: 'Central authorization checks verifying Accessibility service and Device Admin tools.', icon: ShieldCheck },
-  { id: 'nightly_settings', title: 'Protocol Settings', img: '/nightly_settings_mockup.png', desc: 'Configurator managing synchronization windows and toggling individual execution steps.', icon: SlidersHorizontal },
+  { id: 'nightly_settings', title: 'Protocol Settings', img: '/nightly_settings_mockup.png', desc: 'Pick your AI provider (15+ options or local Ollama), set your API key, and customize your evening routine.', icon: SlidersHorizontal },
 ];
 
 export default function ScreenshotGallery() {

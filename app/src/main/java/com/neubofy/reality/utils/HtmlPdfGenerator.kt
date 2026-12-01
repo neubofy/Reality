@@ -15,64 +15,60 @@ import kotlin.coroutines.resumeWithException
 object HtmlPdfGenerator {
 
     /**
-     * Generates a PDF from an HTML string using a WebView.
-     * Steps:
-     * 1. Create WebView on Main Thread.
-     * 2. Load HTML.
-     * 3. Wait for load.
-     * 4. Measure content height.
-     * 5. Resize WebView to full content height.
-     * 6. Draw WebView to PDF Canvas (Single Long Page).
+     * Generates a PDF from an HTML string using an isolated, hardened WebView.
+     * Ensures file/content/JS access are disabled and WebView is always destroyed.
      */
     suspend fun generatePdf(context: Context, htmlContent: String, outputFile: File): File {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
+                var webView: WebView? = null
+                fun cleanup() {
+                    try {
+                        webView?.stopLoading()
+                        webView?.destroy()
+                    } catch (_: Exception) {}
+                    webView = null
+                }
+
+                continuation.invokeOnCancellation { cleanup() }
+
                 try {
-                    val webView = WebView(context)
-                    webView.settings.javaScriptEnabled = false // Static content
-                    
-                    // Set initial width for layout (Standard A4 width in pixels approx 595 at 72dpi, 
-                    // but screens are higher density. Let's use a reasonable fixed width like 800px 
-                    // and let height grow).
-                    val printWidth = 794 // A4 width at 96dpi approx
-                    
-                    webView.layout(0, 0, printWidth, 1) // Height 1 initially
-                    
-                    webView.webViewClient = object : WebViewClient() {
+                    val wv = WebView(context.applicationContext)
+                    webView = wv
+                    wv.settings.apply {
+                        javaScriptEnabled = false
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        allowFileAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        allowUniversalAccessFromFileURLs = false
+                        blockNetworkLoads = true
+                    }
+
+                    val printWidth = 794 // A4 width at ~96dpi
+                    wv.layout(0, 0, printWidth, 1)
+
+                    wv.webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, url: String) {
+                            val document = PdfDocument()
                             try {
-                                // Calculate content height
-                                // measure logic
-                                // Calculate reliable content height
                                 var contentHeight = view.measuredHeight
                                 val internalHeight = (view.contentHeight * view.scale).toInt()
-                                
-                                // Use the larger of the two to prevent cropping
-                                if (internalHeight > contentHeight) {
-                                    contentHeight = internalHeight
-                                }
-                                
-                                // Ensure minimum A4 height (approx 1123px at 96dpi)
+                                if (internalHeight > contentHeight) contentHeight = internalHeight
                                 if (contentHeight < 1123) contentHeight = 1123
-                                
-                                // Ensure layout is updated to full height
+
                                 view.layout(0, 0, printWidth, contentHeight)
-                                
-                                // Create PDF - Single Continuous Page
-                                val document = PdfDocument()
+
                                 val pageInfo = PdfDocument.PageInfo.Builder(printWidth, contentHeight, 1).create()
                                 val page = document.startPage(pageInfo)
-                                
-                                // Draw
                                 view.draw(page.canvas)
                                 document.finishPage(page)
-                                
-                                // Save
-                                val fos = FileOutputStream(outputFile)
-                                document.writeTo(fos)
-                                document.close()
-                                fos.close()
-                                
+
+                                FileOutputStream(outputFile).use { fos ->
+                                    document.writeTo(fos)
+                                }
+
                                 if (continuation.isActive) {
                                     continuation.resume(outputFile)
                                 }
@@ -80,14 +76,16 @@ object HtmlPdfGenerator {
                                 if (continuation.isActive) {
                                     continuation.resumeWithException(e)
                                 }
+                            } finally {
+                                try { document.close() } catch (_: Exception) {}
+                                cleanup()
                             }
                         }
                     }
-                    
-                    // Load
-                    webView.loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
-                    
+
+                    wv.loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
                 } catch (e: Exception) {
+                    cleanup()
                     if (continuation.isActive) {
                         continuation.resumeWithException(e)
                     }

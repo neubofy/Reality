@@ -120,34 +120,6 @@ class ProfileActivity : BaseActivity() {
     private fun setupProfileCard() {
         binding.btnSignInOut.setOnClickListener {
             if (GoogleAuthManager.isSignedIn(this)) {
-                // Unregister from worker before signing out
-                val userId = com.neubofy.reality.utils.IdentityManager.getUserId(this)
-                val backupPassword = com.neubofy.reality.utils.IdentityManager.getBackupPassword(this)
-                val workerUrl = com.neubofy.reality.BuildConfig.NOTIFICATION_WORKER_URL
-
-                if (userId.isNotEmpty() && backupPassword.isNotEmpty()) {
-                    com.neubofy.reality.services.RealityFCMService.unregisterTokenFromWorker(
-                        this, workerUrl, userId, backupPassword
-                    )
-                    
-                    val credential = GoogleAuthManager.getGoogleCredential(this)
-                    if (credential != null) {
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            try {
-                                credential.refreshToken()
-                                val token = credential.accessToken
-                                if (token != null) {
-                                    com.neubofy.reality.services.RealityFCMService.unregisterCalendarWebhook(
-                                        this@ProfileActivity, token
-                                    )
-                                }
-                            } catch (e: Exception) {
-                                TerminalLogger.log("PROFILE: Error refreshing token for unregister: ${e.message}")
-                            }
-                        }
-                    }
-                }
-
                 GoogleAuthManager.signOut(this)
                 com.neubofy.reality.utils.SecurePreferences.get(this@ProfileActivity, "reality_features").edit()
                     .putBoolean("reality_pro_basic_sign_in", false).apply()
@@ -169,34 +141,6 @@ class ProfileActivity : BaseActivity() {
                 .setPositiveButton("Delete") { _, _ ->
                     val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                     if (user != null) {
-                        // Unregister from worker before deleting
-                        val userId = com.neubofy.reality.utils.IdentityManager.getUserId(this)
-                        val backupPassword = com.neubofy.reality.utils.IdentityManager.getBackupPassword(this)
-                        val workerUrl = com.neubofy.reality.BuildConfig.NOTIFICATION_WORKER_URL
-
-                        if (userId.isNotEmpty() && backupPassword.isNotEmpty()) {
-                            com.neubofy.reality.services.RealityFCMService.unregisterTokenFromWorker(
-                                this, workerUrl, userId, backupPassword
-                            )
-                            
-                            val credential = GoogleAuthManager.getGoogleCredential(this)
-                            if (credential != null) {
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    try {
-                                        credential.refreshToken()
-                                        val token = credential.accessToken
-                                        if (token != null) {
-                                            com.neubofy.reality.services.RealityFCMService.unregisterCalendarWebhook(
-                                                this@ProfileActivity, token
-                                            )
-                                        }
-                                    } catch (e: Exception) {
-                                        TerminalLogger.log("PROFILE: Error refreshing token for unregister: ${e.message}")
-                                    }
-                                }
-                            }
-                        }
-
                         user.delete().addOnCompleteListener { task ->
                             lifecycleScope.launch {
                                 if (task.isSuccessful) {
@@ -225,111 +169,36 @@ class ProfileActivity : BaseActivity() {
     }
 
     private fun setupConnectors() {
-        val userId = com.neubofy.reality.utils.IdentityManager.getUserId(this)
-        val backupPassword = com.neubofy.reality.utils.IdentityManager.getBackupPassword(this)
-        val workerUrl = com.neubofy.reality.BuildConfig.NOTIFICATION_WORKER_URL
 
-        // FCM Token Registration
-        binding.btnRegisterFcmToken.setOnClickListener {
-            val isRegistered = com.neubofy.reality.services.RealityFCMService.isFcmTokenRegistered(this)
-            val dialog = showLoadingDialog("Processing FCM Registration...")
-            
-            if (isRegistered) {
-                com.neubofy.reality.services.RealityFCMService.unregisterTokenFromWorker(
-                    this, workerUrl, userId, backupPassword
-                ) { success, error ->
-                    dialog.dismiss()
-                    if (success) {
-                        Toast.makeText(this, "FCM Token unregistered", Toast.LENGTH_SHORT).show()
-                        updateUI()
-                    } else {
-                        Toast.makeText(this, "Failed to unregister: $error", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } else {
-                val token = getSharedPreferences("reality_prefs", MODE_PRIVATE)
-                    .getString(com.neubofy.reality.services.RealityFCMService.PREF_FCM_TOKEN, null)
-                    
-                if (token.isNullOrEmpty()) {
-                    dialog.dismiss()
-                    Toast.makeText(this, "FCM token not available yet", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                
-                com.neubofy.reality.services.RealityFCMService.registerTokenWithWorker(
-                    this, workerUrl, userId, backupPassword, token
-                ) { success, error ->
-                    dialog.dismiss()
-                    if (success) {
-                        Toast.makeText(this, "FCM Token registered", Toast.LENGTH_SHORT).show()
-                        updateUI()
-                    } else {
-                        Toast.makeText(this, "Failed to register: $error", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
-        
-        // Calendar Webhook Registration
+        // Calendar Auto-Sync (WorkManager current-day periodic sync)
         binding.btnRegisterCalendarSync.setOnClickListener {
-            val isRegistered = com.neubofy.reality.services.RealityFCMService.isCalendarChannelRegistered(this)
-            
-            val credential = GoogleAuthManager.getGoogleCredential(this)
-            if (credential == null) {
+            if (!GoogleAuthManager.isSignedIn(this)) {
                 Toast.makeText(this, "Please sign in first", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            
-            val dialog = showLoadingDialog("Processing Calendar Registration...")
-            
-            lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    credential.refreshToken()
-                    val token = credential.accessToken
-                    
-                    if (token == null) {
-                        withContext(Dispatchers.Main) {
-                            dialog.dismiss()
-                            Toast.makeText(this@ProfileActivity, "Failed to get access token", Toast.LENGTH_SHORT).show()
-                        }
-                        return@launch
-                    }
-                    
-                    if (isRegistered) {
-                        com.neubofy.reality.services.RealityFCMService.unregisterCalendarWebhook(
-                            this@ProfileActivity, token
-                        ) { success, error ->
-                            dialog.dismiss()
-                            if (success) {
-                                Toast.makeText(this@ProfileActivity, "Calendar sync unregistered", Toast.LENGTH_SHORT).show()
-                                updateUI()
-                            } else {
-                                Toast.makeText(this@ProfileActivity, "Failed to unregister: $error", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    } else {
-                        com.neubofy.reality.services.RealityFCMService.registerCalendarWebhook(
-                            this@ProfileActivity, workerUrl, userId, backupPassword, token
-                        ) { success, error ->
-                            dialog.dismiss()
-                            if (success) {
-                                Toast.makeText(this@ProfileActivity, "Calendar sync registered", Toast.LENGTH_SHORT).show()
-                                updateUI()
-                            } else {
-                                Toast.makeText(this@ProfileActivity, "Failed to register: $error", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        dialog.dismiss()
-                        Toast.makeText(this@ProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
-                    }
+            val options = com.neubofy.reality.workers.CalendarSyncWorker.INTERVAL_OPTIONS_MINUTES
+            val labels = options.map { com.neubofy.reality.workers.CalendarSyncWorker.getIntervalLabel(it) }.toTypedArray()
+            val current = com.neubofy.reality.workers.CalendarSyncWorker.getSyncIntervalMinutes(this)
+            val checkedIdx = options.indexOfFirst { it == current }.coerceAtLeast(0)
+
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Calendar Auto-Sync (Today)")
+                .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
+                    val mins = options[which]
+                    com.neubofy.reality.workers.CalendarSyncWorker.setSyncIntervalMinutes(this, mins)
+                    Toast.makeText(this, "Auto-sync: ${com.neubofy.reality.workers.CalendarSyncWorker.getIntervalLabel(mins)}", Toast.LENGTH_SHORT).show()
+                    updateUI()
+                    dialog.dismiss()
                 }
-            }
+                .setNeutralButton("Sync Now") { _, _ ->
+                    com.neubofy.reality.workers.CalendarSyncWorker.syncNow(this)
+                    Toast.makeText(this, "Syncing today's calendar events...", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
     }
-    
+
     private fun connectAndTestService(
         serviceName: String,
         prefKey: String,
@@ -406,28 +275,6 @@ class ProfileActivity : BaseActivity() {
         // Handle User ID logic
         val email = GoogleAuthManager.getUserEmail(this) ?: ""
 
-        val cardSecureIdentity = findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_secure_identity)
-        if (isSignedIn && email.isNotEmpty()) {
-            val userId = com.neubofy.reality.utils.IdentityManager.getUserId(this)
-
-            val tvUserId = findViewById<android.widget.TextView>(R.id.tv_user_id)
-            val btnCopyId = findViewById<android.widget.ImageView>(R.id.btn_copy_id)
-
-            tvUserId?.text = userId
-            cardSecureIdentity?.visibility = View.VISIBLE
-            
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-
-            val copyIdAction = View.OnClickListener {
-                val clip = android.content.ClipData.newPlainText("Reality User ID", userId)
-                clipboard.setPrimaryClip(clip)
-                Toast.makeText(this, "Copied User ID", Toast.LENGTH_SHORT).show()
-            }
-            tvUserId?.setOnClickListener(copyIdAction)
-            btnCopyId?.setOnClickListener(copyIdAction)
-        } else {
-            cardSecureIdentity?.visibility = View.GONE
-        }
 
         if (isSignedIn) {
             val name = GoogleAuthManager.getUserName(this) ?: "Google User"
@@ -456,7 +303,6 @@ class ProfileActivity : BaseActivity() {
             // Show Sync Services
             binding.tvSyncServicesTitle.visibility = View.VISIBLE
             binding.cardCalendarSync.visibility = View.VISIBLE
-            binding.cardFcmToken.visibility = View.VISIBLE
             
             // Show Detailed Setup Sections
             binding.tvSetupTitle.visibility = View.VISIBLE
@@ -465,28 +311,13 @@ class ProfileActivity : BaseActivity() {
             binding.btnEraseAllSetup.visibility = View.VISIBLE
             binding.btnDeleteAccount.visibility = View.VISIBLE
             
-            // Update Sync Services status
-            val isCalendarRegistered = com.neubofy.reality.services.RealityFCMService.isCalendarChannelRegistered(this)
-            if (isCalendarRegistered) {
-                binding.tvCalendarSyncStatus.text = "Registered ✓"
-                binding.tvCalendarSyncStatus.setTextColor(getColor(R.color.md_theme_primary))
-                binding.btnRegisterCalendarSync.text = "Unregister"
-            } else {
-                binding.tvCalendarSyncStatus.text = "Not registered"
-                binding.tvCalendarSyncStatus.setTextColor(getColor(R.color.md_theme_onSurfaceVariant))
-                binding.btnRegisterCalendarSync.text = "Register"
-            }
-
-            val isFcmRegistered = com.neubofy.reality.services.RealityFCMService.isFcmTokenRegistered(this)
-            if (isFcmRegistered) {
-                binding.tvFcmTokenStatus.text = "Registered ✓"
-                binding.tvFcmTokenStatus.setTextColor(getColor(R.color.md_theme_primary))
-                binding.btnRegisterFcmToken.text = "Unregister"
-            } else {
-                binding.tvFcmTokenStatus.text = "Not registered"
-                binding.tvFcmTokenStatus.setTextColor(getColor(R.color.md_theme_onSurfaceVariant))
-                binding.btnRegisterFcmToken.text = "Register"
-            }
+            // Update Calendar Auto-Sync status (WorkManager current-day sync)
+            val syncMins = com.neubofy.reality.workers.CalendarSyncWorker.getSyncIntervalMinutes(this)
+            binding.tvCalendarSyncStatus.text = com.neubofy.reality.workers.CalendarSyncWorker.getIntervalLabel(syncMins)
+            binding.tvCalendarSyncStatus.setTextColor(
+                getColor(if (syncMins > 0L) R.color.md_theme_primary else R.color.md_theme_onSurfaceVariant)
+            )
+            binding.btnRegisterCalendarSync.text = "Configure"
             
         } else {
             binding.tvUserName.text = "Not signed in"
@@ -499,7 +330,6 @@ class ProfileActivity : BaseActivity() {
             // Hide Sync Services
             binding.tvSyncServicesTitle.visibility = View.GONE
             binding.cardCalendarSync.visibility = View.GONE
-            binding.cardFcmToken.visibility = View.GONE
 
             // Hide Detailed Setup
             binding.tvSetupTitle.visibility = View.GONE

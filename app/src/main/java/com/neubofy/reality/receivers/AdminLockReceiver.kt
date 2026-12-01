@@ -18,7 +18,7 @@ class AdminLockReceiver : DeviceAdminReceiver() {
         
         if (strictData.isEnabled && strictData.isAntiUninstallEnabled) {
             // Check maintenance window
-            if (com.neubofy.reality.utils.StrictLockUtils.isMaintenanceWindow()) {
+            if (com.neubofy.reality.utils.StrictLockUtils.isMaintenanceWindow(context)) {
                 return "Maintenance Window: Admin permission will be removed"
             }
             

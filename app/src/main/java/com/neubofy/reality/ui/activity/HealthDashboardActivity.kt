@@ -57,7 +57,6 @@ class HealthDashboardActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         val isRationaleIntent = intent?.action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" ||
                 intent?.action == "android.intent.action.VIEW_PERMISSION_USAGE"
-        if (!isRationaleIntent && !com.neubofy.reality.utils.RealityProManager.checkVerification(this)) return
         binding = ActivityHealthDashboardBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

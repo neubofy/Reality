@@ -889,7 +889,7 @@ export default function TapashyaPage() {
               <ul className="list-disc pl-6 space-y-1 text-xs text-gray-400">
                 <li>View code: <a href="https://github.com/neubofy/Reality" className="text-neural-cyan hover:underline">https://github.com/neubofy/Reality</a></li>
                 <li>Report issues: <a href="https://github.com/neubofy/Reality/issues" className="text-neural-cyan hover:underline">https://github.com/neubofy/Reality/issues</a></li>
-                <li>Audit infrastructure: All Cloudflare Workers, CI/CD, and APIs are public</li>
+                <li>Audit infrastructure: Zero backend servers — app, website, and CI/CD are public</li>
               </ul>
             </div>
         </div>

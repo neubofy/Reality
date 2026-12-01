@@ -3,7 +3,6 @@ package com.neubofy.reality.utils
 import android.content.Context
 import com.neubofy.reality.data.NightlyProtocolExecutor
 import com.neubofy.reality.data.model.DaySummary
-import com.neubofy.reality.ui.activity.AISettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -16,6 +15,16 @@ import java.time.format.DateTimeFormatter
  * AI helper for generating personalized nightly reflection questions.
  */
 object NightlyAIHelper {
+    fun getUserIntroduction(context: Context): String? {
+        return SecurePreferences.get(context, "ai_prefs").getString("user_introduction", null)
+    }
+
+    fun setUserIntroduction(context: Context, intro: String) {
+        SecurePreferences.get(context, "ai_prefs").edit()
+            .putString("user_introduction", intro.trim())
+            .apply()
+    }
+
     
     /**
      * Generate personalized reflection questions based on user's day.
@@ -347,105 +356,118 @@ Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme
     }
 
     private fun callAIWorker(context: Context, prompt: String, sysPrompt: String? = null, modelString: String? = null): String {
-        val prefs = com.neubofy.reality.utils.SecurePreferences.get(context, "ai_prefs")
-        val modelToUse = modelString ?: prefs.getString("nightly_model", "@cf/openai/gpt-oss-120b") ?: "@cf/openai/gpt-oss-120b"
-        val geminiKey = prefs.getString("gemini_api_key", "") ?: ""
+        val provider = AIProviderCatalog.getActiveProvider(context)
+        val modelToUse = modelString?.takeIf { it.isNotBlank() && !it.startsWith("@cf/") }
+            ?: AIProviderCatalog.getActiveModel(context)
+        val apiKey = AIProviderCatalog.getApiKey(context, provider.id)
+        val apiUrl = AIProviderCatalog.getResolvedEndpoint(context, provider)
 
-        val isGeminiModel = !modelToUse.startsWith("@cf/")
-        if (isGeminiModel && geminiKey.isEmpty()) {
-            throw Exception("Gemini API Key is missing. Please add it in settings to use $modelToUse.")
+        if (provider.requiresApiKey && apiKey.isBlank()) {
+            throw Exception("${provider.displayName} API Key is missing. Open Nightly Settings -> AI Provider & API Key to configure it.")
         }
-
-        val apiUrl = if (isGeminiModel) {
-            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-        } else {
-            com.neubofy.reality.BuildConfig.AI_URL.removeSuffix("/")
+        if (apiUrl.isBlank()) {
+            throw Exception("AI endpoint URL is blank. Configure your provider in Nightly Settings.")
         }
-
-        if (apiUrl.isBlank()) throw Exception("AI endpoint is not configured (AI_URL is missing in build).")
-
-        val userId = com.neubofy.reality.utils.IdentityManager.getUserId(context)
-        val connectionSecret = com.neubofy.reality.utils.IdentityManager.getConnectionSecret(context)
 
         val url = java.net.URL(apiUrl)
         val conn = url.openConnection() as java.net.HttpURLConnection
         conn.requestMethod = "POST"
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 90_000
         conn.setRequestProperty("Content-Type", "application/json")
-        if (isGeminiModel) {
-            conn.setRequestProperty("Authorization", "Bearer $geminiKey")
-        }
         conn.doOutput = true
-        
-                val requestBody = JSONObject().apply {
-            if (!isGeminiModel) {
-                put("userId", userId)
-                put("connectionSecret", connectionSecret)
-                put("activeExpiry", com.neubofy.reality.utils.IdentityManager.getActiveExpiry(context))
-                put("activeDuration", com.neubofy.reality.utils.IdentityManager.getActiveDuration(context))
-                put("activeStatus", com.neubofy.reality.utils.IdentityManager.getActiveStatus(context))
-                put("planType", com.neubofy.reality.utils.IdentityManager.getActivePlanType(context))
-                put("requestCount", com.neubofy.reality.utils.IdentityManager.getAndIncrementDailyAICount(context))
-            }
-            put("model", modelToUse)
-            put("messages", JSONArray().apply {
-                if (sysPrompt != null) {
-                    put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", sysPrompt)
+
+        val requestBody = when (provider.apiFormat) {
+            AIProviderCatalog.ApiFormat.ANTHROPIC_MESSAGES -> {
+                conn.setRequestProperty("x-api-key", apiKey)
+                conn.setRequestProperty("anthropic-version", "2023-06-01")
+                JSONObject().apply {
+                    put("model", modelToUse)
+                    put("max_tokens", 4096)
+                    if (!sysPrompt.isNullOrBlank()) {
+                        put("system", sysPrompt)
+                    }
+                    put("messages", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("role", "user")
+                            put("content", prompt)
+                        })
                     })
                 }
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("content", prompt)
-                })
-            })
-            put("temperature", 0.7)
-            put("max_tokens", 4096)
-        }
-        
-        conn.outputStream.bufferedWriter().use { it.write(requestBody.toString()) }
-        
-        if (conn.responseCode != 200) {
-            val decoded = WorkerErrorDecoder.decodeConnectionError(conn)
-            TerminalLogger.log("AI Worker Error: ${decoded.responseCode} - ${decoded.errorMsg} (${decoded.type})")
-            if (decoded.type == WorkerErrorDecoder.AuthErrorType.UNAUTHORIZED || decoded.type == WorkerErrorDecoder.AuthErrorType.EXPIRED_ID_TOKEN) {
-                // Attempt identity refresh once
-                kotlinx.coroutines.runBlocking {
-                    IdentityManager.refreshIdentity(context)
+            }
+            AIProviderCatalog.ApiFormat.OPENAI_COMPATIBLE -> {
+                if (apiKey.isNotBlank()) {
+                    conn.setRequestProperty("Authorization", "Bearer $apiKey")
+                }
+                if (provider.id == "openrouter") {
+                    conn.setRequestProperty("HTTP-Referer", "https://reality.neubofy.in")
+                    conn.setRequestProperty("X-Title", "Reality Nightly Protocol")
+                }
+                JSONObject().apply {
+                    put("model", modelToUse)
+                    put("messages", JSONArray().apply {
+                        if (!sysPrompt.isNullOrBlank()) {
+                            put(JSONObject().apply {
+                                put("role", "system")
+                                put("content", sysPrompt)
+                            })
+                        }
+                        put(JSONObject().apply {
+                            put("role", "user")
+                            put("content", prompt)
+                        })
+                    })
+                    put("temperature", 0.7)
+                    put("max_tokens", 4096)
                 }
             }
-            throw Exception("AI API error ${decoded.responseCode}: ${decoded.errorMsg}")
         }
-        
-        val response = conn.inputStream.bufferedReader().readText()
-        var jsonResponse = JSONObject(response)
-        
-        if (jsonResponse.has("result")) {
-            val resultObj = jsonResponse.optJSONObject("result")
-            if (resultObj != null) {
-                jsonResponse = resultObj
+
+        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(requestBody.toString()) }
+
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val errBody = try {
+                conn.errorStream?.bufferedReader()?.readText()?.take(300) ?: "No error body"
+            } catch (_: Exception) { "Unable to read error body" }
+            TerminalLogger.log("NIGHTLY AI ERROR (${provider.displayName} HTTP $code): $errBody")
+            throw Exception("${provider.displayName} API error ($code): $errBody")
+        }
+
+        val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val jsonResponse = JSONObject(response)
+
+        return when (provider.apiFormat) {
+            AIProviderCatalog.ApiFormat.ANTHROPIC_MESSAGES -> {
+                val contentArr = jsonResponse.optJSONArray("content")
+                if (contentArr != null && contentArr.length() > 0) {
+                    buildString {
+                        for (i in 0 until contentArr.length()) {
+                            val block = contentArr.optJSONObject(i)
+                            if (block?.optString("type") == "text") {
+                                append(block.optString("text", ""))
+                            }
+                        }
+                    }
+                } else {
+                    jsonResponse.toString()
+                }
             }
-        }
-        
-        return if (jsonResponse.has("response")) {
-            jsonResponse.getString("response")
-        } else if (jsonResponse.has("choices")) {
-            jsonResponse.getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
-        } else {
-            val rawResponse = jsonResponse.toString()
-            if (rawResponse.startsWith("\"") && rawResponse.endsWith("\"")) {
-                try {
-                    org.json.JSONTokener(rawResponse).nextValue() as? String ?: rawResponse
-                } catch (_: Exception) { rawResponse }
-            } else {
-                rawResponse
+            AIProviderCatalog.ApiFormat.OPENAI_COMPATIBLE -> {
+                if (jsonResponse.has("choices")) {
+                    jsonResponse.getJSONArray("choices")
+                        .getJSONObject(0)
+                        .getJSONObject("message")
+                        .getString("content")
+                } else if (jsonResponse.has("response")) {
+                    jsonResponse.getString("response")
+                } else {
+                    jsonResponse.toString()
+                }
             }
         }
     }
-    
+
     data class AnalysisResult(
         val xp: Int,
         val satisfied: Boolean,

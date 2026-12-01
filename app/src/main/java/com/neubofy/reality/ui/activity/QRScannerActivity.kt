@@ -144,7 +144,7 @@ class QRScannerActivity : BaseActivity() {
                 // In android we can use java.net.URLDecoder
                 val unescapedString = java.net.URLDecoder.decode(decodedString, "UTF-8")
 
-                val sessionStrings = unescapedString.split("~")
+                val sessionStrings = unescapedString.split("~").take(100)
 
                 val now = System.currentTimeMillis()
                 val sevenDaysAgo = now - 7L * 24 * 60 * 60 * 1000
@@ -169,8 +169,8 @@ class QRScannerActivity : BaseActivity() {
                         val pauseLimit = parts[7].toLongOrNull() ?: 0L
                         val wasAutoStopped = parts[8] == "1"
 
-                        // Expiration check
-                        if (startTime < sevenDaysAgo) {
+                        // Expiration & sanity check
+                        if (startTime < sevenDaysAgo || startTime > now + 86_400_000L || endTime < startTime || effectiveTime < 0L || effectiveTime > 86_400_000L) {
                             ignoredCount++
                             continue
                         }

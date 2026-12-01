@@ -16,7 +16,9 @@ class BedtimeAlarmReceiver : BroadcastReceiver() {
         if (context == null) return
         TerminalLogger.log("BEDTIME RECEIVER: Bedtime transition alarm triggered!")
 
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            try {
             // Rebuild the box immediately
             BlockCache.rebuildBox(context)
             
@@ -28,6 +30,9 @@ class BedtimeAlarmReceiver : BroadcastReceiver() {
 
             // Schedule the next transition alarm (Bedtime alarm cycle)
             BedtimeAlarmScheduler.scheduleNextBedtimeAlarm(context)
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

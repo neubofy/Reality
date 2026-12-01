@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
     // Determine the base URL dynamically based on the request origin
     // This allows it to work seamlessly on localhost and production (reality.neubofy.in)
-    const origin = req.nextUrl.origin;
+    const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, '');
     const redirectUri = `${origin}/api/auth/google/callback`;
 
     // Generate cryptographic state for CSRF protection

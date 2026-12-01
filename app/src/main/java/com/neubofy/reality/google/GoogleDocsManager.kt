@@ -72,7 +72,8 @@ object GoogleDocsManager {
                 driveCredential
             ).setApplicationName("com.neubofy.reality").build()
             
-            val query = "name = '$title' and mimeType = 'application/vnd.google-apps.document' and trashed = false"
+            val safeTitle = title.replace("\\", "\\\\").replace("'", "\\'")
+            val query = "name = '$safeTitle' and mimeType = 'application/vnd.google-apps.document' and trashed = false"
             val existing = driveService.files().list()
                 .setQ(query)
                 .setFields("files(id, name)")

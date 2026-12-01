@@ -95,20 +95,6 @@
         <activity
             android:name=".ui.activity.SelectAppsActivity"
             android:exported="false" />
-            
-
-        <activity
-            android:name=".ui.activity.PaymentVerificationActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Reality"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".ui.activity.RealityEliteActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Reality"
-            android:screenOrientation="portrait" />
         
         <activity
             android:name=".ui.activity.WhyGooglePermissionActivity"
@@ -218,30 +204,7 @@
             android:screenOrientation="portrait" />
 
         <activity
-            android:name=".ui.activity.AIChatActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Reality"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-            
-        <activity
-            android:name=".ui.activity.PopupAIChatActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Reality.TransparentDialog"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"
-            android:taskAffinity=""
-            android:excludeFromRecents="true" />
-
-        <activity
             android:name=".ui.activity.ProfileActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Reality"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".ui.activity.AISettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.Reality"
             android:screenOrientation="portrait"
@@ -347,17 +310,6 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.Reality" />
-
-        <receiver
-            android:name=".widget.AIChatWidget"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
-        </receiver>
         
         <activity
             android:name=".ui.activity.MainActivity"
@@ -391,16 +343,6 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/app_blocker_service_config" />
-        </service>
-
-
-        <!-- Firebase Cloud Messaging service — receives silent calendar sync pushes -->
-        <service
-            android:name=".services.RealityFCMService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
         </service>
 
         <receiver
@@ -533,11 +475,11 @@
 
         <meta-data
             android:name="health_permissions_rationale"
-            android:value="com.neubofy.reality.ui.activity.AISettingsActivity" />
+            android:value="com.neubofy.reality.ui.activity.HealthDashboardActivity" />
 
         <property
             android:name="android.health.PROPERTY_HEALTH_CONNECT_PERMISSION_RATIONALE"
-            android:value="com.neubofy.reality.ui.activity.AISettingsActivity" />
+            android:value="com.neubofy.reality.ui.activity.HealthDashboardActivity" />
 
         <!-- Reality Sleep Quick Settings Tile -->
         <service
@@ -558,11 +500,6 @@
             android:name=".receivers.WakeupAlarmReceiver"
             android:exported="false" />
         <service android:name=".services.WakeupAlarmService" android:foregroundServiceType="mediaPlayback" />
-
-        <provider
-            android:name="com.google.firebase.provider.FirebaseInitProvider"
-            android:authorities="${applicationId}.firebaseinitprovider"
-            tools:node="remove" />
 
     </application>
 
