@@ -1,32 +1,32 @@
 # About Reality
 
-Reality is a free, open-source (**GNU GPL v3.0**) discipline system for Android, built by **Pawan Washudev (Neubofy)** with **zero developer backend servers**.
+**Your discipline system, running on your own Google account.**
 
-## Why I Built It This Way
+Reality is a free, open-source (**GNU GPL v3.0**) Android discipline system built by **Pawan Washudev (Neubofy)** with **zero developer backend servers**.
 
-Reality is more than an app blocker or habit tracker. It brings together app/website blocking, Strict Mode, deep focus sessions, habits, sleep schedules, calendar-driven focus blocks, and a nightly diary/planning workflow — without running a single Neubofy server.
+## What Makes Reality Different
 
-Most people already use Google and have already trusted Google with years of data, yet barely use what the Google platform can actually do. Instead of building my own cloud backend and charging a monthly subscription to cover server bills, Reality uses **your own Google account** (Google Drive, Docs, Calendar, and Tasks) as your personal backend.
+Reality is much more than an app blocker or habit tracker. Your phone talks directly to your own Google Drive, Docs, Calendar, and Tasks — Neubofy never sits in between, never stores your data, and controls nothing.
 
-## The Star Feature: Nightly Protocol
+### Nightly Protocol (6-Step Evening Ritual, 10 PM – 12 AM)
+Done manually before sleeping so you honestly review your day and automate tomorrow:
+1. **Fetch today's data:** Device usage stats, blocked app time, Tapasya focus sessions, habits, Calendar, Tasks, and Health Connect.
+2. **Smart Diary in Google Docs:** Creates a Doc that asks targeted questions based on what you actually did today — why mistakes happened, how you'll improve, and asks you to explain your whole day.
+3. **Honesty Check & Score:** Checks your answers. Honest, thorough entries are scored with XP; lazy answers are rejected and sent back to finish properly.
+4. **Essay-Style Plan Doc:** Opens tomorrow's plan in Google Docs from your repeating template — write naturally like talking to ChatGPT instead of filling rigid forms.
+5. **AI Applies Your Plan Automatically:** Extracts your sleep time, wake-up alarm, tasks, study sessions, and allotted free time, then updates Google Calendar, Google Tasks, your alarm, sleep schedule, and distracting-app limits.
+6. **Daily Report PDF to Drive:** Compiles all 5 steps into a daily PDF report with your score and XP and saves it to your Google Drive.
 
-Every night, **Nightly Protocol** walks you through your day and does three things without any custom server:
+Because all of this lives cleanly inside your own Google account, **Google Gemini inside Drive & Docs** can work with your real records natively — better than any custom in-app AI agent, and mostly free.
 
-1. **Writes your daily diary & report directly into your own Google Drive / Google Docs** — so you can open, search, or edit your history from any phone, tablet, or laptop.
-2. **Builds tomorrow's plan** and syncs only the metadata you actually need straight into **Google Calendar** and **Google Tasks**.
-3. **Makes Google Gemini actually useful on your own life data:** Because your diaries, plans, reports, tasks, and calendar all live cleanly inside your own Google account, you don't need a separate in-app agentic AI chatbot. Google's own Gemini inside Drive, Docs, and Workspace already has native access to your files and is far better than anything a small indie app could build — and mostly free.
-
-For generating the nightly diary and reports automatically, Reality also supports **Bring Your Own Key (BYOK)** across 15+ AI providers (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Groq, DeepSeek, Mistral, xAI, and more) or a local **Ollama / LM Studio** server — straight from your phone.
-
-## Security & Open Source
-
-- **Zero developer servers:** No Cloudflare Workers, no central database, no telemetry backend.
-- **On-device encryption:** OAuth tokens, AI API keys, and your Google Drive backup passphrase stay in Android `EncryptedSharedPreferences`.
-- **GNU GPL v3.0:** Every line of the Android app, website, and build pipeline is open source.
+### Every Discipline Tool Built In
+- **App & Website Blocker + Strict Mode:** Optimized Accessibility blocker with timer/password Strict Mode locks, plus automatic app blocking & DND whenever a Google Calendar study session starts.
+- **Tapasya Clock:** Built by Neubofy with target duration, auto-stop break limit, and strict **15-minute backward rounding** (44 min logs as 30 min; 45–59 min logs as 45 min), plus Tapasya Web QR sync.
+- **Sleep & Math Alarm:** Auto Grayscale + DND at bedtime, phone-sensor sleep tracking, and a **multiplication wake-up alarm** instead of slide-to-dismiss.
+- **Habits, XP & Encrypted Backups:** Habit tracker, unified XP, Health Connect, and on-device `AES-256-GCM` Drive backups.
 
 ## Links
-
 - **Website:** https://reality.neubofy.in
-- **Tapasya Web Timer:** https://reality.neubofy.in/tapashya
+- **Tapasya Web:** https://reality.neubofy.in/tapashya
 - **Source Code (GPL v3.0):** https://github.com/neubofy/Reality
 - **Contact:** support@neubofy.in
