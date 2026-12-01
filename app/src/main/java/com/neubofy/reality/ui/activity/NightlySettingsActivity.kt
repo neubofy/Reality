@@ -69,6 +69,12 @@ class NightlySettingsActivity : BaseActivity() {
     }
 
     private fun setupListeners() {
+        // AI Provider & API Key Setup (BYOK Multi-Provider Catalog)
+        binding.btnSelectAiProvider.setOnClickListener { showProviderPickerDialog() }
+        binding.btnSelectAiModel.setOnClickListener { showModelPickerDialog() }
+        binding.btnSetAiKey.setOnClickListener { showApiKeyDialog() }
+        binding.btnSetUserIntro.setOnClickListener { showUserIntroDialog() }
+        binding.btnSetCustomEndpoint.setOnClickListener { showCustomEndpointDialog() }
         // Clear Nightly Memory - Day Selector Dialog
         binding.btnClearNightlyMemory.setOnClickListener {
             showDaySelectClearDialog()
@@ -278,6 +284,7 @@ class NightlySettingsActivity : BaseActivity() {
     }
 
     private fun loadSavedData() {
+        refreshAiProviderUi()
         loadTimeWindowSettings()
         
         // Load step toggles
@@ -335,4 +342,157 @@ class NightlySettingsActivity : BaseActivity() {
         val m = minutes % 60
         return String.format("%02d:%02d", h, m)
     }
+
+    private fun refreshAiProviderUi() {
+        val provider = com.neubofy.reality.utils.AIProviderCatalog.getActiveProvider(this)
+        val model = com.neubofy.reality.utils.AIProviderCatalog.getActiveModel(this)
+        val hasKey = com.neubofy.reality.utils.AIProviderCatalog.getApiKey(this, provider.id).isNotBlank()
+
+        binding.tvAiProviderSummary.text = "Provider: ${provider.displayName}"
+        binding.tvAiModelSummary.text = "Model: $model"
+        binding.tvAiKeyStatus.text = when {
+            !provider.requiresApiKey && !hasKey -> "API Key: Optional (Local / Custom)"
+            hasKey -> "API Key: Saved (Encrypted on device)"
+            else -> "API Key: Not configured — tap API Key to set"
+        }
+        binding.btnSetCustomEndpoint.visibility = if (provider.id == "custom") View.VISIBLE else View.GONE
+    }
+
+    private fun showProviderPickerDialog() {
+        val providers = com.neubofy.reality.utils.AIProviderCatalog.PROVIDERS
+        val names = providers.map { it.displayName }.toTypedArray()
+        val currentId = com.neubofy.reality.utils.AIProviderCatalog.getActiveProvider(this).id
+        val checkedIdx = providers.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Select AI Provider (${providers.size} Available)")
+            .setSingleChoiceItems(names, checkedIdx) { dialog, which ->
+                val chosen = providers[which]
+                com.neubofy.reality.utils.AIProviderCatalog.setActiveProvider(this, chosen.id)
+                com.neubofy.reality.utils.AIProviderCatalog.setActiveModel(this, chosen.models.first())
+                refreshAiProviderUi()
+                Toast.makeText(this, "Switched to ${chosen.displayName}", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showModelPickerDialog() {
+        val provider = com.neubofy.reality.utils.AIProviderCatalog.getActiveProvider(this)
+        val currentModel = com.neubofy.reality.utils.AIProviderCatalog.getActiveModel(this)
+        val items = (provider.models + listOf("+ Enter Custom Model ID...")).toTypedArray()
+        val checkedIdx = provider.models.indexOf(currentModel)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("${provider.displayName} Models")
+            .setSingleChoiceItems(items, checkedIdx) { dialog, which ->
+                if (which == items.lastIndex) {
+                    dialog.dismiss()
+                    showCustomModelInputDialog(currentModel)
+                } else {
+                    com.neubofy.reality.utils.AIProviderCatalog.setActiveModel(this, provider.models[which])
+                    refreshAiProviderUi()
+                    Toast.makeText(this, "Model set to ${provider.models[which]}", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCustomModelInputDialog(currentModel: String) {
+        val input = android.widget.EditText(this).apply {
+            setText(currentModel)
+            hint = "e.g. gemini-2.5-pro or gpt-4.1"
+            setPadding(48, 32, 48, 32)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Custom Model ID")
+            .setMessage("Enter any model ID supported by your selected provider.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    com.neubofy.reality.utils.AIProviderCatalog.setActiveModel(this, value)
+                    refreshAiProviderUi()
+                    Toast.makeText(this, "Model saved: $value", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showApiKeyDialog() {
+        val provider = com.neubofy.reality.utils.AIProviderCatalog.getActiveProvider(this)
+        val existing = com.neubofy.reality.utils.AIProviderCatalog.getApiKey(this, provider.id)
+        val input = android.widget.EditText(this).apply {
+            setText(existing)
+            hint = provider.keyHint
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 32, 48, 32)
+        }
+        val msg = if (provider.docsUrl.isNotBlank()) {
+            "Stored encrypted on-device only. Never sent to Neubofy servers.\nGet key: ${provider.docsUrl}"
+        } else {
+            "Stored encrypted on-device only. Leave blank if your local server doesn't require auth."
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("${provider.displayName} API Key")
+            .setMessage(msg)
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                com.neubofy.reality.utils.AIProviderCatalog.setApiKey(this, provider.id, input.text.toString())
+                refreshAiProviderUi()
+                Toast.makeText(this, "${provider.displayName} API key updated", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Clear") { _, _ ->
+                com.neubofy.reality.utils.AIProviderCatalog.setApiKey(this, provider.id, "")
+                refreshAiProviderUi()
+                Toast.makeText(this, "API key cleared", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCustomEndpointDialog() {
+        val current = com.neubofy.reality.utils.AIProviderCatalog.getCustomBaseUrl(this)
+        val input = android.widget.EditText(this).apply {
+            setText(current)
+            hint = "https://your-endpoint/v1/chat/completions"
+            setPadding(48, 32, 48, 32)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Custom OpenAI-Compatible Endpoint")
+            .setMessage("Full chat completions URL (e.g. Ollama: http://127.0.0.1:11434/v1/chat/completions)")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                com.neubofy.reality.utils.AIProviderCatalog.setCustomBaseUrl(this, input.text.toString())
+                refreshAiProviderUi()
+                Toast.makeText(this, "Custom endpoint saved", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showUserIntroDialog() {
+        val existing = com.neubofy.reality.utils.NightlyAIHelper.getUserIntroduction(this) ?: ""
+        val input = android.widget.EditText(this).apply {
+            setText(existing)
+            hint = "Your goals, routine, exam prep, work focus..."
+            minLines = 3
+            setPadding(48, 32, 48, 32)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Personal Context for Nightly AI")
+            .setMessage("Optional short bio included in Nightly Protocol prompts so your daily plans fit your goals.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                com.neubofy.reality.utils.NightlyAIHelper.setUserIntroduction(this, input.text.toString())
+                Toast.makeText(this, "Personal context saved", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
 }

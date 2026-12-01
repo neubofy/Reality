@@ -31,6 +31,23 @@ import java.net.URL
 object GoogleAuthManager {
     
     @Volatile
+    private var activeOAuthState: String? = null
+
+    @Volatile
+    private var activePkceVerifier: String? = null
+
+    private fun generateRandomBase64Url(bytes: Int): String {
+        val buf = ByteArray(bytes)
+        java.security.SecureRandom().nextBytes(buf)
+        return android.util.Base64.encodeToString(buf, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+    }
+
+    private fun sha256Base64Url(input: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.US_ASCII))
+        return android.util.Base64.encodeToString(digest, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+    }
+
+    @Volatile
     private var activeServerSocket: java.net.ServerSocket? = null
 
     @Volatile
@@ -136,9 +153,6 @@ object GoogleAuthManager {
         }
 
         // Launch identity refresh in background so it doesn't block UI reflection
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            com.neubofy.reality.utils.IdentityManager.refreshIdentity(context.applicationContext)
-        }
     }
 
     fun isFirebaseSession(context: Context): Boolean {
@@ -164,19 +178,26 @@ object GoogleAuthManager {
     fun getAuthUrl(context: Context, basicOnly: Boolean = false): String? {
         val scopes = if (basicOnly) BASIC_SCOPES else ALL_SCOPES
         val clientId = getClientId(context)
-        val workerUrl = com.neubofy.reality.BuildConfig.WORKER_URL
 
         val port = prepareLocalServer()
         val redirectUri = "http://127.0.0.1:$port/Callback"
 
         if (!clientId.isNullOrBlank()) {
             TerminalLogger.log("GOOGLE AUTH: Using developer/user cloud credential through no-knowledge architecture secure Google login.")
+            val state = generateRandomBase64Url(24)
+            val verifier = generateRandomBase64Url(32)
+            val challenge = sha256Base64Url(verifier)
+            activeOAuthState = state
+            activePkceVerifier = verifier
             return GoogleAuthorizationCodeRequestUrl(
                 clientId,
                 redirectUri,
                 scopes
             )
             .setAccessType("offline")
+            .setState(state)
+            .set("code_challenge", challenge)
+            .set("code_challenge_method", "S256")
             .build()
         }
         return null
@@ -210,12 +231,22 @@ object GoogleAuthManager {
                         val parts = line.split(" ")
                         if (parts.size > 1) {
                             val pathAndQuery = parts[1]
-                            val match = Regex("[?&]code=([^&]+)").find(pathAndQuery)
-                            if (match != null) {
-                                code = match.groupValues[1]
-                                try {
-                                    code = java.net.URLDecoder.decode(code, "UTF-8")
-                                } catch (e: Exception) {}
+                            val stateMatch = Regex("[?&]state=([^&]+)").find(pathAndQuery)
+                            val receivedState = stateMatch?.groupValues?.get(1)?.let {
+                                try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it }
+                            }
+                            val expectedState = activeOAuthState
+                            if (expectedState != null && receivedState != expectedState) {
+                                TerminalLogger.log("GOOGLE AUTH: OAuth state mismatch — rejecting callback.")
+                                code = null
+                            } else {
+                                val match = Regex("[?&]code=([^&]+)").find(pathAndQuery)
+                                if (match != null) {
+                                    code = match.groupValues[1]
+                                    try {
+                                        code = java.net.URLDecoder.decode(code, "UTF-8")
+                                    } catch (e: Exception) {}
+                                }
                             }
                         }
                     }
@@ -288,7 +319,6 @@ object GoogleAuthManager {
                 val refreshToken = getPrefs(context).getString(KEY_REFRESH_TOKEN, null)
                 val clientId = getClientId(context)
                 val clientSecret = getClientSecret(context)
-                val workerUrl = com.neubofy.reality.BuildConfig.WORKER_URL
 
                 if (refreshToken != null) {
                     val accessToken: String?
@@ -305,30 +335,8 @@ object GoogleAuthManager {
                         accessToken = tokenResponse.accessToken
                         idToken = tokenResponse.idToken
                     } else {
-                         val cleanWorkerUrl = workerUrl.removeSuffix("/")
-                         val url = URL("$cleanWorkerUrl/oauth/token")
-                         val conn = url.openConnection() as HttpURLConnection
-                         conn.requestMethod = "POST"
-                         conn.setRequestProperty("Content-Type", "application/json")
-                         conn.doOutput = true
-
-                         val jsonBody = JSONObject()
-                         jsonBody.put("refresh_token", refreshToken)
-                         jsonBody.put("grant_type", "refresh_token")
-
-                         java.io.OutputStreamWriter(conn.outputStream).use { writer ->
-                             writer.write(jsonBody.toString())
-                         }
-
-                         if (conn.responseCode == 200) {
-                             val response = conn.inputStream.bufferedReader().use { it.readText() }
-                             val json = JSONObject(response)
-                             accessToken = json.optString("access_token", null)
-                             idToken = json.optString("id_token", null)
-                         } else {
-                             accessToken = null
-                             idToken = null
-                         }
+                        accessToken = null
+                        idToken = null
                     }
                     
                     if (accessToken != null) {
@@ -354,12 +362,9 @@ object GoogleAuthManager {
         return withContext(Dispatchers.IO) {
             val clientId = getClientId(context)
             val clientSecret = getClientSecret(context)
-            val workerUrl = com.neubofy.reality.BuildConfig.WORKER_URL
 
             if (clientId.isNullOrBlank() || clientSecret.isNullOrBlank()) {
-                if (workerUrl.isBlank()) {
-                    return@withContext false
-                }
+                return@withContext false
             }
 
             try {
@@ -400,7 +405,6 @@ object GoogleAuthManager {
                     
                     // Fetch user info
                     fetchAndSaveUserInfo(context, accessToken)
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.neubofy.reality.utils.IdentityManager.refreshIdentity(context.applicationContext) }
 
                     return@withContext true
                 }
@@ -497,9 +501,6 @@ object GoogleAuthManager {
                 TerminalLogger.log("GOOGLE AUTH: Error during Firebase signout - ${e.message}")
             }
         }
-        val featureManager = com.neubofy.reality.utils.FeatureManager(context)
-        featureManager.setRealityProVerified(false)
-        featureManager.setRealityProEnabled(false)
 
         getPrefs(context).edit().clear().apply()
         // Keep credentials
@@ -508,7 +509,6 @@ object GoogleAuthManager {
         }
 
         com.neubofy.reality.utils.SecurePreferences.get(context, "google_connector_prefs").edit().clear().apply()
-        com.neubofy.reality.utils.IdentityManager.clearIdentity(context)
         TerminalLogger.log("GOOGLE AUTH: Explicit sign out completed")
     }
 
@@ -539,7 +539,6 @@ object GoogleAuthManager {
         val refreshToken = getPrefs(context).getString(KEY_REFRESH_TOKEN, null)
         val clientId = getClientId(context)
         val clientSecret = getClientSecret(context)
-        val workerUrl = com.neubofy.reality.BuildConfig.WORKER_URL
         
         val isBasicSignIn = com.neubofy.reality.utils.SecurePreferences.get(context, "reality_features")
             .getBoolean("reality_pro_basic_sign_in", false)
@@ -593,7 +592,7 @@ object GoogleAuthManager {
         }
         val hasCustomAuth = !clientId.isNullOrBlank() && !clientSecret.isNullOrBlank()
 
-        if (!hasCustomAuth && workerUrl.isBlank()) {
+        if (!hasCustomAuth) {
             return null
         }
         
@@ -601,15 +600,8 @@ object GoogleAuthManager {
             .setTransport(getHttpTransport())
             .setJsonFactory(getJsonFactory())
 
-        if (hasCustomAuth) {
-            builder.setTokenServerUrl(com.google.api.client.http.GenericUrl("https://oauth2.googleapis.com/token"))
-            builder.setClientAuthentication(ClientParametersAuthentication(clientId, clientSecret))
-        } else {
-            val cleanWorkerUrl = workerUrl.removeSuffix("/")
-            builder.setTokenServerUrl(com.google.api.client.http.GenericUrl("$cleanWorkerUrl/oauth/token"))
-            // Provide a dummy client authentication to satisfy the Java client requirement. The worker doesn't need them.
-            builder.setClientAuthentication(ClientParametersAuthentication("dummy_id", "dummy_secret"))
-        }
+        builder.setTokenServerUrl(com.google.api.client.http.GenericUrl("https://oauth2.googleapis.com/token"))
+        builder.setClientAuthentication(ClientParametersAuthentication(clientId, clientSecret))
 
         builder.addRefreshListener(object : com.google.api.client.auth.oauth2.CredentialRefreshListener {
             override fun onTokenResponse(

@@ -26,18 +26,9 @@ class RealityApp: Application() {
     // BlockCacheWorker periodic 3-min polling removed per user request
     
     // HeartbeatWorker completely removed. Replaced by Event-Driven Triggers (Screen-On + Reminders)
-    
-    // Initialize Firebase (FCM & Crashlytics) asynchronously without blocking startup
-    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-        try {
-            com.google.firebase.FirebaseApp.initializeApp(this@RealityApp)
-        } catch (e: Exception) {
-            // Fails silently if network is bad or blocked
-        }
-    }
-    
-    // Periodically validate subscription on app open with 24-hour TTL (runs offline-first, no schedulers)
-    com.neubofy.reality.utils.FeatureManager(this).validateSubscriptionOnAppOpen()
+    // Run one-time legacy cleanup (removes deprecated Pro/Identity/FCM preferences) and schedule periodic calendar sync
+    com.neubofy.reality.receivers.AppUpdateReceiver.cleanupLegacyData(this)
+    com.neubofy.reality.workers.CalendarSyncWorker.schedulePeriodicSync(this)
     
     super.onCreate()
     

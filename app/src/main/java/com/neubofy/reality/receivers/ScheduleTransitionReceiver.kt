@@ -25,6 +25,7 @@ class ScheduleTransitionReceiver : BroadcastReceiver() {
         if (intent?.action == ACTION_TRANSITION) {
             TerminalLogger.log("SMART ALARM: Transition triggered")
             
+            val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val db = AppDatabase.getDatabase(context)
@@ -74,6 +75,8 @@ class ScheduleTransitionReceiver : BroadcastReceiver() {
                     
                 } catch (e: Exception) {
                     TerminalLogger.log("SMART ALARM ERROR: ${e.message}")
+                } finally {
+                    pendingResult.finish()
                 }
             }
         }

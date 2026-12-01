@@ -1,11 +1,14 @@
 package com.neubofy.reality.workers
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.provider.CalendarContract
-import androidx.core.app.ActivityCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,34 +16,110 @@ import com.neubofy.reality.data.db.AppDatabase
 import com.neubofy.reality.data.db.CalendarEvent
 import com.neubofy.reality.utils.TerminalLogger
 import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
 /**
- * Smart Calendar Sync Worker
- * 
+ * Smart Current-Day Calendar Sync Worker (Zero-Backend WorkManager Polling)
+ *
  * Sync Logic:
- * 1. If day changed → delete ALL, fresh sync
- * 2. Same day → intelligent diff:
- *    - Same eventId + title + time → no change
- *    - Same eventId, different title/time → update
- *    - New eventId → insert
- *    - Missing eventId → delete
- * 3. Single timestamp storage (overwrite, not accumulate)
+ * 1. Always fetches events for the CURRENT DAY (00:00 -> 24:00 local time).
+ * 2. If the calendar day changed since last sync -> clears stale Google events and inserts today's events fresh.
+ * 3. Same day -> smart diff:
+ *    - Same eventId + title + time -> untouched (no DB write, no notification)
+ *    - Same eventId, changed title/time -> updates in place (preserving isEnabled)
+ *    - New eventId -> inserts
+ *    - Removed eventId -> deletes
+ * 4. Interval is user-configurable in Settings (Off, 15m, 30m, 1h, 2h, 4h).
  */
 class CalendarSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     companion object {
-        private const val PREF_NAME = "calendar_sync"
+        const val PREF_NAME = "calendar_sync"
         private const val KEY_LAST_SYNC_DATE = "last_sync_date_millis"
+        const val KEY_SYNC_INTERVAL_MINUTES = "sync_interval_minutes"
+        const val DEFAULT_INTERVAL_MINUTES = 30L
+        const val PERIODIC_WORK_NAME = "reality_periodic_calendar_sync"
+        const val ONE_TIME_WORK_NAME = "reality_manual_calendar_sync"
+
+        val INTERVAL_OPTIONS_MINUTES = longArrayOf(0L, 15L, 30L, 60L, 120L, 240L)
+
+        fun getSyncIntervalMinutes(context: Context): Long {
+            val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            return prefs.getLong(KEY_SYNC_INTERVAL_MINUTES, DEFAULT_INTERVAL_MINUTES)
+        }
+
+        fun getIntervalLabel(minutes: Long): String = when (minutes) {
+            0L -> "Manual only (Off)"
+            15L -> "Every 15 minutes"
+            30L -> "Every 30 minutes"
+            60L -> "Every 1 hour"
+            120L -> "Every 2 hours"
+            240L -> "Every 4 hours"
+            else -> "Every $minutes minutes"
+        }
+
+        fun setSyncIntervalMinutes(context: Context, minutes: Long) {
+            val clamped = if (minutes <= 0L) 0L else minutes.coerceAtLeast(15L)
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_SYNC_INTERVAL_MINUTES, clamped)
+                .apply()
+            schedulePeriodicSync(context)
+        }
+
+        fun schedulePeriodicSync(context: Context) {
+            val appContext = context.applicationContext
+            val workManager = WorkManager.getInstance(appContext)
+            val intervalMinutes = getSyncIntervalMinutes(appContext)
+
+            if (intervalMinutes <= 0L) {
+                workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
+                TerminalLogger.log("CALENDAR SYNC: Periodic auto-sync disabled.")
+                return
+            }
+
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+
+            val request = PeriodicWorkRequestBuilder<CalendarSyncWorker>(
+                intervalMinutes.coerceAtLeast(15L),
+                TimeUnit.MINUTES
+            )
+                .setConstraints(constraints)
+                .addTag(PERIODIC_WORK_NAME)
+                .build()
+
+            workManager.enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+            TerminalLogger.log("CALENDAR SYNC: Scheduled periodic sync every ${intervalMinutes}m (current day).")
+        }
+
+        fun syncNow(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+
+            val request = OneTimeWorkRequestBuilder<CalendarSyncWorker>()
+                .setConstraints(constraints)
+                .addTag(ONE_TIME_WORK_NAME)
+                .build()
+
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork(ONE_TIME_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             if (!com.neubofy.reality.google.GoogleAuthManager.isFullWorkspaceConnected(applicationContext)) {
-                TerminalLogger.log("CALENDAR SYNC: Skipped - Google Workspace connection required.")
-                return@withContext Result.failure(androidx.work.workDataOf(
-                    "error" to "Google Workspace Connection required. Please go to the Profile page and Sign In with Full Connection."
-                ))
+                TerminalLogger.log("CALENDAR SYNC: Skipped - Google Workspace not connected.")
+                return@withContext Result.success()
             }
+
             val prefs = applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             val selectedCalendarIds = prefs.getStringSet("selected_calendar_ids", emptySet()) ?: emptySet()
             val finalCalendarIds = if (selectedCalendarIds.isEmpty()) setOf("primary") else selectedCalendarIds
@@ -48,99 +127,89 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
             val db = AppDatabase.getDatabase(applicationContext)
             val dao = db.calendarEventDao()
 
-            // === SMART SYNC: Day Change Detection ===
+            // Always sync strictly for the current local day (00:00 -> 24:00)
             val todayStart = getTodayStartMillis()
+            val todayEnd = todayStart + (24 * 60 * 60 * 1000L)
             val lastSyncDate = prefs.getLong(KEY_LAST_SYNC_DATE, 0L)
             val isDayChanged = lastSyncDate < todayStart
-            
+
             if (isDayChanged) {
-                // New day → Fresh start: delete ALL GOOGLE events
                 dao.clearGoogleEvents()
-                TerminalLogger.log("CALENDAR SYNC: Day changed - cleared all google events")
+                TerminalLogger.log("CALENDAR SYNC: New day detected — cleared previous Google events")
             }
-            
-            // Update last sync timestamp (OVERWRITE, not accumulate)
+
             prefs.edit().putLong(KEY_LAST_SYNC_DATE, System.currentTimeMillis()).apply()
 
-            // === Fetch Today's Events from Google Calendar API ===
-            val endTime = todayStart + (24 * 60 * 60 * 1000)
-            val fetchedEvents = fetchCalendarEvents(applicationContext, finalCalendarIds, todayStart, endTime)
-            
+            val fetchedEvents = fetchCalendarEvents(applicationContext, finalCalendarIds, todayStart, todayEnd)
+            var hasChanges = false
+
             if (isDayChanged) {
-                // Fresh sync - just insert all
                 dao.insertAll(fetchedEvents)
-                TerminalLogger.log("CALENDAR SYNC: Fresh sync - inserted ${fetchedEvents.size} events")
+                hasChanges = fetchedEvents.isNotEmpty()
+                TerminalLogger.log("CALENDAR SYNC: Fresh day sync — inserted ${fetchedEvents.size} events")
             } else {
-                // Smart diff sync
                 val existingEvents = dao.getGoogleEvents()
                 val existingMap = existingEvents.associateBy { it.eventId }
-                
+
                 var inserted = 0
                 var updated = 0
                 var deleted = 0
-                
-                // 1. Find events to INSERT or UPDATE
+
                 for (fetched in fetchedEvents) {
                     val existing = existingMap[fetched.eventId]
-                    
                     if (existing == null) {
-                        // New event → INSERT
                         dao.insertAll(listOf(fetched))
                         inserted++
-                    } else if (existing.title != fetched.title || 
-                               existing.startTime != fetched.startTime || 
-                               existing.endTime != fetched.endTime) {
-                        // Same ID but contents changed → UPDATE (preserve isEnabled)
+                    } else if (existing.title != fetched.title ||
+                        existing.startTime != fetched.startTime ||
+                        existing.endTime != fetched.endTime
+                    ) {
                         val updatedEvent = fetched.copy(isEnabled = existing.isEnabled)
                         dao.updateEvent(updatedEvent)
                         updated++
-                        
-                        // Clear from fired cache - time might have changed
                         com.neubofy.reality.utils.FiredEventsCache.clearFired(applicationContext, fetched.eventId)
                     }
-                    // If title + time match, do nothing (no edit needed)
                 }
-                
-                // 2. Find and DELETE events that are no longer in calendar
+
                 val fetchedIds = fetchedEvents.map { it.eventId }.toSet()
                 for (existing in existingEvents) {
                     if (existing.eventId !in fetchedIds) {
-                        // Event removed from calendar → DELETE
                         dao.deleteByEventId(existing.eventId)
                         deleted++
                     }
                 }
-                
-                TerminalLogger.log("CALENDAR SYNC: Smart sync - I:$inserted U:$updated D:$deleted")
-                
-                if (inserted > 0 || updated > 0 || deleted > 0) {
-                    com.neubofy.reality.utils.NotificationHelper.showInfoNotification(applicationContext, "Calendar Synced", "Synced: $inserted new, $updated updated, $deleted removed.")
+
+                hasChanges = inserted > 0 || updated > 0 || deleted > 0
+                TerminalLogger.log("CALENDAR SYNC: Current-day diff — I:$inserted U:$updated D:$deleted")
+
+                if (hasChanges) {
+                    com.neubofy.reality.utils.NotificationHelper.showInfoNotification(
+                        applicationContext,
+                        "Calendar Synced",
+                        "Today's schedule updated: $inserted new, $updated updated, $deleted removed."
+                    )
                 }
             }
-            
-            // Trigger smart alarm manager
-            com.neubofy.reality.utils.SmartScheduleManager.scheduleNextTransition(applicationContext)
-            
-            // Notify AppBlockerService to refresh
-            val intent = android.content.Intent("com.neubofy.reality.refresh.focus_mode")
-            intent.setPackage(applicationContext.packageName)
-            applicationContext.sendBroadcast(intent)
-            
+
+            if (hasChanges || isDayChanged) {
+                com.neubofy.reality.utils.SmartScheduleManager.scheduleNextTransition(applicationContext)
+                val intent = android.content.Intent("com.neubofy.reality.refresh.focus_mode")
+                intent.setPackage(applicationContext.packageName)
+                applicationContext.sendBroadcast(intent)
+            }
+
             Result.success()
         } catch (e: Exception) {
             TerminalLogger.log("CALENDAR SYNC ERROR: ${e.message}")
-            com.neubofy.reality.utils.TerminalLogger.log("ERROR: ${e.message}")
-            
-            // Send failure broadcast so the UI knows
-            val errorIntent = android.content.Intent("com.neubofy.reality.CALENDAR_SYNC_ERROR")
-            errorIntent.putExtra("error_message", e.message)
+            val errorIntent = android.content.Intent("com.neubofy.reality.CALENDAR_SYNC_ERROR").apply {
+                setPackage(applicationContext.packageName)
+                putExtra("error_message", e.message)
+            }
             applicationContext.sendBroadcast(errorIntent)
-            
-            // Return failure so it doesn't get stuck in a loop
             Result.failure(androidx.work.workDataOf("error" to (e.message ?: "Unknown error")))
         }
     }
-    
+
     private fun getTodayStartMillis(): Long {
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0)
@@ -149,15 +218,14 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis
     }
-    
+
     private suspend fun fetchCalendarEvents(
         context: Context,
-        calendarIds: Set<String>, 
-        startTime: Long, 
+        calendarIds: Set<String>,
+        startTime: Long,
         endTime: Long
     ): List<CalendarEvent> {
         val events = mutableListOf<CalendarEvent>()
-        
         for (calId in calendarIds) {
             val apiEvents = com.neubofy.reality.google.GoogleCalendarManager.getEvents(context, startTime, endTime, calId)
             for (gEvent in apiEvents) {
@@ -165,12 +233,9 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
                 val title = gEvent.summary ?: "Untitled"
                 val start = gEvent.start.dateTime?.value ?: startTime
                 val end = gEvent.end.dateTime?.value ?: endTime
-                
                 events.add(CalendarEvent(eventId, title, start, end, calId, isEnabled = true, source = "GOOGLE"))
             }
         }
-        
         return events
     }
 }
-

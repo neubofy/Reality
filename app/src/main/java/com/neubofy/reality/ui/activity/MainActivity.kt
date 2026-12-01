@@ -126,7 +126,6 @@ class MainActivity : BaseActivity() {
 
         setupActivityLaunchers()
         setupClickListeners()
-        setupAiChatFab()
         // logAppSignature() - masked as per user request
 
         // Startup permission check removed as per user request. 
@@ -160,12 +159,8 @@ class MainActivity : BaseActivity() {
             }
             val lastVersionCode = prefs.getLong("last_version_code", -1L)
             if (lastVersionCode != currentVersionCode && lastVersionCode != -1L) {
-                if (com.neubofy.reality.google.GoogleAuthManager.isSignedIn(this)) {
-                    val appContext = applicationContext
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                        com.neubofy.reality.utils.IdentityManager.refreshIdentity(appContext)
-                    }
-                }
+                com.neubofy.reality.receivers.AppUpdateReceiver.cleanupLegacyData(this, force = true)
+                com.neubofy.reality.workers.CalendarSyncWorker.schedulePeriodicSync(this)
             }
             prefs.edit().putLong("last_version_code", currentVersionCode).apply()
         } catch (e: Exception) {
@@ -217,7 +212,6 @@ class MainActivity : BaseActivity() {
         // Features are now always visible on the home screen.
         // Pro access is strictly checked only when the user taps on these cards to open the pages.
         binding.cardReflection.visibility = android.view.View.VISIBLE
-        binding.fabAiChat.visibility = android.view.View.VISIBLE
         binding.cardTapasyaHome.visibility = android.view.View.VISIBLE
     }
 
@@ -712,7 +706,7 @@ class MainActivity : BaseActivity() {
             menuItems.add(MenuItem(R.drawable.ic_palette, "Appearance") {
                 startActivity(Intent(this, AppearanceActivity::class.java))
             })
-            if (featureManager.isRealityProEnabled()) {
+            if (true) {
                 menuItems.add(MenuItem(R.drawable.baseline_restore_24, "Backup & Restore") {
                     startActivity(Intent(this, BackupRestoreActivity::class.java))
                 })
@@ -868,89 +862,6 @@ class MainActivity : BaseActivity() {
             }
         }
         
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupAiChatFab() {
-        var dX = 0f
-        var dY = 0f
-        var startX = 0f
-        var startY = 0f
-        val clickThreshold = 10
-        var isDragging = false
-        
-        // GestureDetector for double-tap detection
-        val gestureDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
-                com.neubofy.reality.utils.NetworkUtils.checkInternetAndShowDialog(this@MainActivity) {
-                    // Single tap: Open AI Chat (with voice auto if enabled)
-                    val prefs = getSharedPreferences("ai_settings", Context.MODE_PRIVATE)
-                    val voiceAuto = prefs.getBoolean("widget_voice_auto", false)
-                    
-                    val intent = Intent(this@MainActivity, AIChatActivity::class.java).apply {
-                        if (voiceAuto) putExtra("voice_auto", true)
-                    }
-                    startActivity(intent)
-                }
-                return true
-            }
-            
-            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
-                com.neubofy.reality.utils.NetworkUtils.checkInternetAndShowDialog(this@MainActivity) {
-                    // Double tap: Open in PRO MODE
-                    val intent = Intent(this@MainActivity, AIChatActivity::class.java).apply {
-                        putExtra("extra_mode", "pro")
-                    }
-                    startActivity(intent)
-                }
-                return true
-            }
-        })
-        
-        binding.fabAiChat.setOnTouchListener { view, event ->
-            // Always pass to gesture detector first
-            val gestureHandled = gestureDetector.onTouchEvent(event)
-            
-            when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    dX = view.x - event.rawX
-                    dY = view.y - event.rawY
-                    startX = event.rawX
-                    startY = event.rawY
-                    isDragging = false
-                    true
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val diffX = kotlin.math.abs(event.rawX - startX)
-                    val diffY = kotlin.math.abs(event.rawY - startY)
-                    
-                    // Only start dragging if moved beyond threshold
-                    if (diffX > clickThreshold || diffY > clickThreshold) {
-                        isDragging = true
-                        val newX = event.rawX + dX
-                        val newY = event.rawY + dY
-                        
-                        // Bounds checking
-                        val parent = view.parent as? android.view.View
-                        if (parent != null) {
-                            val maxX = parent.width - view.width.toFloat()
-                            val maxY = parent.height - view.height.toFloat()
-                            view.x = newX.coerceIn(0f, maxX)
-                            view.y = newY.coerceIn(0f, maxY)
-                        } else {
-                            view.x = newX
-                            view.y = newY
-                        }
-                    }
-                    true
-                }
-                android.view.MotionEvent.ACTION_UP -> {
-                    // Gesture detector handles taps, we just clean up here
-                    true
-                }
-                else -> false
-            }
-        }
     }
     
     private suspend fun showEmergencyDialog() {

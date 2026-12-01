@@ -8,46 +8,45 @@ import android.util.Base64
 
 /**
  * Security utilities for password hashing and validation.
- * Centralizes all security-related functions to prevent code duplication.
  */
 object SecurityUtils {
-    
-    // Kept for backward compatibility validation only
-    private fun hashPasswordOld(password: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
-        return bytes.joinToString("") { "%02x".format(it) }
+
+    private const val PBKDF2_ITERATIONS = 210_000
+
+    private fun hashPasswordOldBytes(password: String): ByteArray {
+        return MessageDigest.getInstance("SHA-256").digest(password.toByteArray(Charsets.UTF_8))
     }
 
     /**
-     * Hashes a password using PBKDF2WithHmacSHA256
-     * @param password The plain text password to hash
-     * @return The formatted hash string pbkdf2_sha256$iterations$saltBase64$hashBase64
+     * Hashes a password using PBKDF2WithHmacSHA256 (210,000 iterations).
      */
     fun hashPassword(password: String): String {
-        val iterations = 10000
         val salt = ByteArray(16)
         SecureRandom().nextBytes(salt)
 
-        val spec = PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         val hash = factory.generateSecret(spec).encoded
 
         val saltBase64 = Base64.encodeToString(salt, Base64.NO_WRAP)
         val hashBase64 = Base64.encodeToString(hash, Base64.NO_WRAP)
 
-        return "pbkdf2_sha256\$$iterations\$$saltBase64\$$hashBase64"
+        return "pbkdf2_sha256\$$PBKDF2_ITERATIONS\$$saltBase64\$$hashBase64"
     }
 
     /**
-     * Verifies a password against a stored hash (supports new PBKDF2 or old SHA-256)
+     * Verifies a password against a stored hash (supports PBKDF2 and constant-time legacy SHA-256).
      */
     fun verifyPassword(password: String, storedHash: String): Boolean {
         if (!storedHash.startsWith("pbkdf2_sha256$")) {
-            // Fallback for old 64-char SHA-256 hashes
-            return hashPasswordOld(password) == storedHash
+            val computedHex = hashPasswordOldBytes(password).joinToString("") { "%02x".format(it) }
+            return MessageDigest.isEqual(
+                computedHex.toByteArray(Charsets.UTF_8),
+                storedHash.toByteArray(Charsets.UTF_8)
+            )
         }
 
-        try {
+        return try {
             val parts = storedHash.split("$")
             if (parts.size != 4) return false
 
@@ -59,18 +58,13 @@ object SecurityUtils {
             val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
             val computedHash = factory.generateSecret(spec).encoded
 
-            return MessageDigest.isEqual(storedHashBytes, computedHash)
+            MessageDigest.isEqual(storedHashBytes, computedHash)
         } catch (e: Exception) {
-            com.neubofy.reality.utils.TerminalLogger.log("ERROR: ${e.message}")
-            return false
+            TerminalLogger.log("ERROR: ${e.message}")
+            false
         }
     }
-    
-    /**
-     * Validates password strength
-     * @param password The password to validate
-     * @return Pair of (isValid, errorMessage)
-     */
+
     fun validatePassword(password: String): Pair<Boolean, String> {
         return when {
             password.length < 6 -> Pair(false, "Password must be at least 6 characters")
@@ -78,18 +72,10 @@ object SecurityUtils {
             else -> Pair(true, "")
         }
     }
-    
-    /**
-     * Validates keywords input
-     * Filters empty, duplicates, and too-long keywords
-     * @param input Comma-separated keywords string
-     * @param maxKeywords Maximum number of keywords allowed
-     * @param maxLength Maximum length per keyword
-     * @return Cleaned list of keywords
-     */
+
     fun validateKeywords(
-        input: String, 
-        maxKeywords: Int = 10, 
+        input: String,
+        maxKeywords: Int = 10,
         maxLength: Int = 50
     ): List<String> {
         return input

@@ -60,10 +60,6 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun setupListeners() {
-        // Features Toggle Dialog
-        binding.cardFeatures.setOnClickListener {
-            showFeaturesDialog()
-        }
 
         // Language Settings
         binding.cardLanguage.setOnClickListener {
@@ -100,9 +96,14 @@ class SettingsActivity : BaseActivity() {
             startActivity(Intent(this, AboutActivity::class.java))
         }
         
-        // AI Settings
-        binding.cardAiSettings.setOnClickListener {
-            startActivity(Intent(this, AISettingsActivity::class.java))
+        // Calendar Auto-Sync Interval (repurposed card)
+        binding.cardCalendarSync.setOnClickListener {
+            showCalendarSyncIntervalDialog()
+        }
+
+        // Backup Encryption Passphrase
+        findViewById<android.view.View>(R.id.card_data_encryption)?.setOnClickListener {
+            showBackupPassphraseDialog()
         }
 
         // Nightly Settings
@@ -186,24 +187,14 @@ class SettingsActivity : BaseActivity() {
 
     private fun showSettingsTour() {
         val permissionCard = findViewById<android.view.View>(R.id.card_permission_manager)
-        val featuresCard = findViewById<android.view.View>(R.id.card_features)
-        val strictModeCard = findViewById<android.view.View>(R.id.card_strict_mode)
+                val strictModeCard = findViewById<android.view.View>(R.id.card_strict_mode)
         val aboutCard = findViewById<android.view.View>(R.id.card_about)
 
-        if (permissionCard == null || featuresCard == null || strictModeCard == null || aboutCard == null) return
+        if (permissionCard == null || strictModeCard == null || aboutCard == null) return
 
         com.getkeepsafe.taptargetview.TapTargetSequence(this)
             .targets(
                 com.getkeepsafe.taptargetview.TapTarget.forView(permissionCard, "Permission Manager", "The most important section. Manage core permissions like Accessibility and Usage Access centrally here.")
-                    .outerCircleColor(R.color.md_theme_primary)
-                    .targetCircleColor(android.R.color.white)
-                    .titleTextSize(20)
-                    .titleTextColor(android.R.color.white)
-                    .descriptionTextSize(14)
-                    .descriptionTextColor(android.R.color.white)
-                    .cancelable(true)
-                    .transparentTarget(false),
-                com.getkeepsafe.taptargetview.TapTarget.forView(featuresCard, "Neural Features", "Enable or disable Reality Elite Member, AI, Tapasya, and more.")
                     .outerCircleColor(R.color.md_theme_primary)
                     .targetCircleColor(android.R.color.white)
                     .titleTextSize(20)
@@ -248,92 +239,60 @@ class SettingsActivity : BaseActivity() {
     }
     
 
-    private fun showFeaturesDialog() {
-        val featureManager = com.neubofy.reality.utils.FeatureManager(this)
-        val dialogView = layoutInflater.inflate(R.layout.dialog_features, null)
-
-        val switchRealityPro = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_feature_reality_pro)
-        val switchAi = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_feature_ai)
-        val switchTapasya = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_feature_tapasya)
-        val switchReminder = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_feature_reminder)
-        val switchHealth = dialogView.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_feature_health)
-
-
-        // Init states
-        switchRealityPro.isChecked = featureManager.isRealityProEnabled()
-        switchAi.isChecked = featureManager.isAiEnabled()
-        switchTapasya.isChecked = featureManager.isTapasyaEnabled()
-        switchReminder.isChecked = featureManager.isReminderEnabled()
-        switchHealth.isChecked = featureManager.isHealthConnectEnabled()
-
-        // Set listeners
-        switchRealityPro.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked && !featureManager.isRealityProVerified() && !featureManager.isTrialActive()) {
-                switchRealityPro.isChecked = false
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            } else if (!isChecked || featureManager.isRealityProVerified() || featureManager.isTrialActive()) {
-                featureManager.setRealityProEnabled(isChecked)
-                updateUI()
-            } else {
-                switchRealityPro.isChecked = false
-            }
-        }
-        switchAi.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked && !featureManager.isRealityProVerified() && !featureManager.isTrialActive()) {
-                switchAi.isChecked = false
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            } else if (!isChecked || featureManager.isRealityProVerified() || featureManager.isTrialActive()) {
-                featureManager.setAiEnabled(isChecked)
-                updateUI()
-            } else {
-                switchAi.isChecked = false
-            }
-        }
-        switchTapasya.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked && !featureManager.isRealityProVerified() && !featureManager.isTrialActive()) {
-                switchTapasya.isChecked = false
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            } else if (!isChecked || featureManager.isRealityProVerified() || featureManager.isTrialActive()) {
-                featureManager.setTapasyaEnabled(isChecked)
-                updateUI()
-            } else {
-                switchTapasya.isChecked = false
-            }
-        }
-        switchReminder.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked && !featureManager.isRealityProVerified() && !featureManager.isTrialActive()) {
-                switchReminder.isChecked = false
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            } else {
-                featureManager.setReminderEnabled(isChecked)
-                updateUI()
-            }
-        }
-        switchHealth.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked && !featureManager.isRealityProVerified() && !featureManager.isTrialActive()) {
-                switchHealth.isChecked = false
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            } else {
-                featureManager.setHealthConnectEnabled(isChecked)
-                updateUI()
-            }
-        }
-
+    private fun showCalendarSyncIntervalDialog() {
+        val options = com.neubofy.reality.workers.CalendarSyncWorker.INTERVAL_OPTIONS_MINUTES
+        val labels = options.map { com.neubofy.reality.workers.CalendarSyncWorker.getIntervalLabel(it) }.toTypedArray()
+        val current = com.neubofy.reality.workers.CalendarSyncWorker.getSyncIntervalMinutes(this)
+        val checkedIdx = options.indexOfFirst { it == current }.coerceAtLeast(0)
 
         MaterialAlertDialogBuilder(this)
-            .setView(dialogView)
-            .setPositiveButton("Close", null)
+            .setTitle("Calendar Auto-Sync (Current Day)")
+            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
+                val mins = options[which]
+                com.neubofy.reality.workers.CalendarSyncWorker.setSyncIntervalMinutes(this, mins)
+                android.widget.Toast.makeText(
+                    this,
+                    "Calendar sync: ${com.neubofy.reality.workers.CalendarSyncWorker.getIntervalLabel(mins)}",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                updateUI()
+                dialog.dismiss()
+            }
+            .setNeutralButton("Sync Now") { _, _ ->
+                com.neubofy.reality.workers.CalendarSyncWorker.syncNow(this)
+                android.widget.Toast.makeText(this, "Syncing today's calendar events...", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showBackupPassphraseDialog() {
+        val input = EditText(this).apply {
+            hint = "Enter passphrase (min 8 characters)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 32, 48, 32)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Google Drive Backup Passphrase")
+            .setMessage("Encrypts your Google Drive backups with AES-256-GCM + PBKDF2. Remember this passphrase to restore on a new device.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val pass = input.text.toString()
+                if (pass.length < 8) {
+                    android.widget.Toast.makeText(this, "Passphrase must be at least 8 characters.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    com.neubofy.reality.utils.BackupEncryption.savePassphrase(this, pass)
+                    android.widget.Toast.makeText(this, "Backup passphrase saved securely.", android.widget.Toast.LENGTH_SHORT).show()
+                    updateUI()
+                }
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun updateUI() {
         val cardEncryption = findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_data_encryption)
-        cardEncryption?.visibility = android.view.View.GONE
+        cardEncryption?.visibility = android.view.View.VISIBLE
 
 
         // Features State
@@ -343,23 +302,16 @@ class SettingsActivity : BaseActivity() {
         val visibilityRealityPro = if (isRealityProEnabled) android.view.View.VISIBLE else android.view.View.GONE
 
 
-        // Reality Elite Member Verification Card Logic
-        val verificationCard = findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_reality_pro_verification)
-        if (verificationCard != null) {
-            verificationCard.visibility = android.view.View.VISIBLE
-            verificationCard.setOnClickListener {
-                val intent = Intent(this, RealityEliteActivity::class.java)
-                startActivity(intent)
-            }
-        }
 
-        binding.tvAccountHeader.visibility = visibilityRealityPro
-        binding.cardAccount.visibility = visibilityRealityPro
-        binding.cardNightlySettings.visibility = visibilityRealityPro
-        binding.cardReflectionSettings.visibility = visibilityRealityPro
+        binding.tvAccountHeader.visibility = android.view.View.VISIBLE
+        binding.cardAccount.visibility = android.view.View.VISIBLE
+        val nightlyVis = android.view.View.VISIBLE
+        binding.cardNightlySettings.visibility = nightlyVis
+        binding.cardReflectionSettings.visibility = nightlyVis
 
-        binding.cardAiSettings.visibility = if (featureManager.isAiEnabled()) android.view.View.VISIBLE else android.view.View.GONE
-        binding.cardTapasyaSettings.visibility = if (featureManager.isTapasyaEnabled()) android.view.View.VISIBLE else android.view.View.GONE
+        binding.cardCalendarSync.visibility = android.view.View.VISIBLE
+        binding.cardCalendarSync.contentDescription = "Calendar Auto-Sync Interval Settings"
+        binding.cardTapasyaSettings.visibility = android.view.View.VISIBLE
 
 
         // Encryption Status

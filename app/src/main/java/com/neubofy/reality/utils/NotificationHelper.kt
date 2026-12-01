@@ -8,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.neubofy.reality.R
-import com.neubofy.reality.ui.activity.AIChatActivity
+import com.neubofy.reality.ui.activity.MainActivity
 
 /**
  * NotificationHelper
@@ -51,7 +51,7 @@ object NotificationHelper {
         createChannels(context)
 
         // Tap action -> Open Chat
-        val intent = Intent(context, AIChatActivity::class.java).apply {
+        val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
         val pendingIntent = PendingIntent.getActivity(

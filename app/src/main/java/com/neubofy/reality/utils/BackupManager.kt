@@ -49,8 +49,7 @@ object BackupManager {
         TAPASYA("Tapasya Sessions", "🧘"),
         DAILY_STATS("Daily Stats", "📈"),
         BLOCKED_APP_CONFIGS("App Blocking Modes", "⚙️"),
-        TASK_LISTS("Task Lists", "📋"),
-        CHAT_HISTORY("AI Chat History", "💬")
+        TASK_LISTS("Task Lists", "📋")
     }
 
     // === DATA STRUCTURES ===
@@ -91,8 +90,7 @@ object BackupManager {
         BackupCategory.BLOCK_MESSAGES to listOf("block_messages"),
         BackupCategory.REMINDERS to listOf("custom_reminders"),
         BackupCategory.BLOCKED_APP_CONFIGS to listOf("blocked_app_configs"),
-        BackupCategory.TASK_LISTS to emptyList(),
-        BackupCategory.CHAT_HISTORY to emptyList()
+        BackupCategory.TASK_LISTS to emptyList()
     )
 
     // ===================================
@@ -109,11 +107,6 @@ object BackupManager {
         categories: Set<BackupCategory> = BackupCategory.entries.toSet(),
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): BackupResult {
-        try {
-            com.neubofy.reality.utils.IdentityManager.refreshIdentity(context.applicationContext)
-        } catch (e: Exception) {
-            TerminalLogger.log("BackupManager: Identity refresh skipped/failed: ${e.message}")
-        }
 
         return withContext(Dispatchers.IO) {
             try {
@@ -197,16 +190,6 @@ object BackupManager {
                             val lists = db.taskListConfigDao().getAll()
                             categoryJson.put("db_task_lists", gson.toJson(lists))
                         }
-                        BackupCategory.CHAT_HISTORY -> {
-                            val db = AppDatabase.getDatabase(context)
-                            val sessions = db.chatDao().getAllSessions()
-                            categoryJson.put("db_chat_sessions", gson.toJson(sessions))
-                            val allMessages = mutableListOf<com.neubofy.reality.data.db.ChatMessageEntity>()
-                            for (session in sessions) {
-                                allMessages.addAll(db.chatDao().getMessagesForSession(session.id))
-                            }
-                            categoryJson.put("db_chat_messages", gson.toJson(allMessages))
-                        }
                         else -> { /* No DB data for other categories */ }
                     }
 
@@ -281,16 +264,28 @@ object BackupManager {
         categories: Set<BackupCategory>? = null,
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): BackupResult {
-        try {
-            com.neubofy.reality.utils.IdentityManager.refreshIdentity(context.applicationContext)
-        } catch (e: Exception) {
-            TerminalLogger.log("BackupManager: Identity refresh skipped/failed: ${e.message}")
-        }
 
         return withContext(Dispatchers.IO) {
             try {
                 if (!GoogleAuthManager.isFullWorkspaceConnected(context)) {
                     return@withContext BackupResult(false, "Google Workspace Connection required. Please connect in Profile page.")
+                }
+
+                // SECURITY: Prevent bypassing Strict Mode by restoring an older backup
+                if (StrictLockUtils.isStrictModeActive(context) && !StrictLockUtils.isMaintenanceWindow(context)) {
+                    val blockedCats = setOf(
+                        BackupCategory.STRICT_MODE,
+                        BackupCategory.BLOCKLIST_FOCUS,
+                        BackupCategory.BEDTIME,
+                        BackupCategory.USAGE_LIMITS,
+                        BackupCategory.APP_LIMITS,
+                        BackupCategory.APP_GROUPS,
+                        BackupCategory.BLOCKED_APP_CONFIGS,
+                        BackupCategory.SCHEDULES
+                    )
+                    if (categories == null || categories.any { it in blockedCats }) {
+                        return@withContext BackupResult(false, "Cannot restore Strict Mode or blocking settings while Strict Mode is active.")
+                    }
                 }
 
                 onProgress(0.05f, "Searching for backup...")
@@ -326,14 +321,13 @@ object BackupManager {
 
                 val encryptedCategories = rootJson.optString("encryptedCategories", "")
                 val categoriesJsonStr = if (encryptedCategories.isNotEmpty()) {
-                    val decrypted = BackupEncryption.decrypt(context, encryptedCategories)
-                    if (decrypted.startsWith("ENC:")) {
-                        return@withContext BackupResult(false, "Decryption failed. Incorrect password?")
+                    try {
+                        BackupEncryption.decrypt(context, encryptedCategories)
+                    } catch (e: Exception) {
+                        return@withContext BackupResult(false, "Decryption failed: ${e.message}")
                     }
-                    decrypted
                 } else {
-                    // Fallback for old unencrypted backups (if any existed, but earlier logic put it in 'categories' object)
-                    rootJson.optJSONObject("categories")?.toString() ?: "{}"
+                    return@withContext BackupResult(false, "Backup file is unencrypted or corrupted. Refusing to restore.")
                 }
 
                 val categoriesJson = JSONObject(categoriesJsonStr)
@@ -441,26 +435,6 @@ object BackupManager {
                                 val db = AppDatabase.getDatabase(context)
                                 for (list in lists) {
                                     db.taskListConfigDao().insert(list)
-                                }
-                            }
-                        }
-                        BackupCategory.CHAT_HISTORY -> {
-                            val sessionsJson = categoryJson.optString("db_chat_sessions", "")
-                            if (sessionsJson.isNotEmpty()) {
-                                val type = object : TypeToken<List<com.neubofy.reality.data.db.ChatSession>>() {}.type
-                                val sessions: List<com.neubofy.reality.data.db.ChatSession> = gson.fromJson(sessionsJson, type)
-                                val db = AppDatabase.getDatabase(context)
-                                for (session in sessions) {
-                                    db.chatDao().insertSession(session)
-                                }
-                            }
-                            val messagesJson = categoryJson.optString("db_chat_messages", "")
-                            if (messagesJson.isNotEmpty()) {
-                                val type = object : TypeToken<List<com.neubofy.reality.data.db.ChatMessageEntity>>() {}.type
-                                val messages: List<com.neubofy.reality.data.db.ChatMessageEntity> = gson.fromJson(messagesJson, type)
-                                val db = AppDatabase.getDatabase(context)
-                                for (message in messages) {
-                                    db.chatDao().insertMessage(message)
                                 }
                             }
                         }

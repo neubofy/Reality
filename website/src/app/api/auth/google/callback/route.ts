@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
     const error = searchParams.get('error');
     const incomingState = searchParams.get('state');
 
-    const origin = req.nextUrl.origin;
+    const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, '');
     const tapashyaUrl = new URL('/tapashya', origin);
 
     if (error) {

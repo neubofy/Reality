@@ -174,19 +174,6 @@ class PermissionManagerActivity : BaseActivity() {
         // Conditional Permissions based on Feature Manager
 
         // 7. AI Voice Chat (If Enabled)
-        if (featureManager.isAiEnabled()) {
-            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            addPermissionCard(
-                title = "Microphone",
-                desc = "Required for AI voice interactions.",
-                whyText = "The RECORD_AUDIO permission is needed specifically for the voice interaction button on the AI page. We do not listen to you outside of those interactions.",
-                iconRes = R.drawable.baseline_mic_24,
-                isGranted = granted,
-                onClick = {
-                    if (!granted) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            )
-        }
 
         // 8. Health Connect (If Enabled)
         if (featureManager.isHealthConnectEnabled()) {
