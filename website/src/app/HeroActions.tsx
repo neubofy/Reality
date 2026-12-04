@@ -1,10 +1,8 @@
-'use client';
-
 import React from 'react';
 import { Download, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 
-export default function HeroActions({ latestVersion }: { latestVersion: string }) {
+export default function HeroActions() {
   return (
     <div className="flex flex-col items-center gap-4 w-full">
       <div className="flex flex-col sm:flex-row justify-center items-center gap-4 w-full">

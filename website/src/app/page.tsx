@@ -1,6 +1,7 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import HeroActions from './HeroActions';
 import ScreenshotGallery from './ScreenshotGallery';
 import CopyPromptButton from './CopyPromptButton';
@@ -25,11 +26,246 @@ import {
   Cpu,
 } from 'lucide-react';
 
+export const revalidate = 3600;
+
+export const metadata: Metadata = {
+  title: { absolute: 'Reality — Open-Source Android Focus & Life Planning App' },
+  description:
+    'Reality is a free, open-source Android app for focus, app blocking, daily planning, sleep routines, and Google Workspace sync. See features, screenshots, the latest GitHub release, and project activity.',
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: 'Reality — Open-Source Android Focus & Life Planning App',
+    description:
+      'Build better routines with an Android focus and life-planning app that connects directly to your Google account.',
+    url: 'https://reality.neubofy.in/',
+    siteName: 'Reality',
+    images: [
+      {
+        url: '/dashboard_mockup.png',
+        width: 841,
+        height: 1870,
+        alt: 'Reality Android app dashboard',
+      },
+    ],
+    locale: 'en_US',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Reality — Open-Source Android Focus & Life Planning App',
+    description:
+      'Explore Reality’s Android focus tools, Nightly Protocol, screenshots, and live GitHub release information.',
+    images: ['/dashboard_mockup.png'],
+  },
+};
+
+interface GitHubRepository {
+  description: string | null;
+  language: string | null;
+  topics: string[];
+  stargazers: number;
+  forks: number;
+  openIssues: number;
+  pushedAt: string | null;
+  defaultBranch: string;
+  license: string | null;
+}
+
+interface GitHubRepositoryResponse {
+  description: string | null;
+  language: string | null;
+  topics?: string[];
+  stargazers_count: number;
+  forks_count: number;
+  open_issues_count: number;
+  pushed_at: string | null;
+  default_branch: string;
+  license: { name: string | null } | null;
+}
+
+interface GitHubReleaseAsset {
+  name: string;
+  size: number;
+  downloads: number;
+  url: string;
+}
+
+interface GitHubRelease {
+  tag: string;
+  title: string | null;
+  url: string;
+  publishedAt: string | null;
+  assets: GitHubReleaseAsset[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string');
+}
+
+function isGitHubRepository(value: unknown): value is GitHubRepositoryResponse {
+  if (!isRecord(value)) return false;
+  const license = value.license;
+
+  return (
+    (value.description === null || typeof value.description === 'string') &&
+    (value.language === null || typeof value.language === 'string') &&
+    (value.topics === undefined || isStringArray(value.topics)) &&
+    isNonNegativeInteger(value.stargazers_count) &&
+    isNonNegativeInteger(value.forks_count) &&
+    isNonNegativeInteger(value.open_issues_count) &&
+    typeof value.default_branch === 'string' &&
+    (value.pushed_at === null || typeof value.pushed_at === 'string') &&
+    (license === null ||
+      (isRecord(license) &&
+        (typeof license.name === 'string' || license.name === null)))
+  );
+}
+
+function isTrustedGitHubUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      (url.hostname === 'github.com' || url.hostname === 'objects.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function parseGitHubRepository(value: unknown): GitHubRepository | null {
+  if (!isGitHubRepository(value)) return null;
+
+  return {
+    description: value.description,
+    language: value.language,
+    topics: value.topics ?? [],
+    stargazers: value.stargazers_count,
+    forks: value.forks_count,
+    openIssues: value.open_issues_count,
+    pushedAt:
+      typeof value.pushed_at === 'string' && !Number.isNaN(Date.parse(value.pushed_at))
+        ? value.pushed_at
+        : null,
+    defaultBranch: value.default_branch,
+    license: value.license?.name ?? null,
+  };
+}
+
+function parseGitHubRelease(value: unknown): GitHubRelease | null {
+  if (
+    !isRecord(value) ||
+    typeof value.tag_name !== 'string' ||
+    value.tag_name.trim().length === 0
+  ) {
+    return null;
+  }
+
+  const releaseUrl = isTrustedGitHubUrl(value.html_url)
+    ? value.html_url
+    : `https://github.com/neubofy/Reality/releases/tag/${encodeURIComponent(value.tag_name)}`;
+  const assets = Array.isArray(value.assets)
+    ? value.assets.flatMap((asset): GitHubReleaseAsset[] => {
+        if (
+          !isRecord(asset) ||
+          typeof asset.name !== 'string' ||
+          !isNonNegativeInteger(asset.size) ||
+          !isNonNegativeInteger(asset.download_count) ||
+          !isTrustedGitHubUrl(asset.browser_download_url)
+        ) {
+          return [];
+        }
+
+        return [
+          {
+            name: asset.name,
+            size: asset.size,
+            downloads: asset.download_count,
+            url: asset.browser_download_url,
+          },
+        ];
+      })
+    : [];
+
+  return {
+    tag: value.tag_name,
+    title: typeof value.name === 'string' ? value.name : null,
+    url: releaseUrl,
+    publishedAt:
+      typeof value.published_at === 'string' && !Number.isNaN(Date.parse(value.published_at))
+        ? value.published_at
+        : null,
+    assets,
+  };
+}
+
+async function fetchGitHubJson(path: string): Promise<unknown | null> {
+  const url = `https://api.github.com/repos/neubofy/Reality${path ? `/${path}` : ''}`;
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      next: { revalidate },
+    });
+
+    if (!response.ok) {
+      console.error(`GitHub API request failed (${response.status}): ${path}`);
+      return null;
+    }
+
+    return (await response.json()) as unknown;
+  } catch (error) {
+    console.error(`Unable to load GitHub data for ${path}:`, error);
+    return null;
+  }
+}
+
+function formatCount(value: number): string {
+  return new Intl.NumberFormat('en-US').format(value);
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return 'Unavailable';
+
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(value));
+}
+
+function formatFileSize(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(/[<>&]/g, (character) => {
+    const escapes: Record<string, string> = {
+      '<': '\\u003c',
+      '>': '\\u003e',
+      '&': '\\u0026',
+    };
+    return escapes[character];
+  });
+}
+
 const NIGHTLY_STEPS = [
   {
     num: '01',
-    title: 'Fetch Everything From Today',
-    desc: 'Pulls your device usage stats, blocked app time, Tapasya focus sessions, habits, Google Calendar events, Google Tasks, and Android Health Connect (steps, calories, sleep).',
+    title: 'Collect Today’s Connected Data',
+    desc: 'Collects available device-usage, blocked-app, Tapasya, habit, Google Calendar, Google Tasks, and Health Connect data according to your account connections and granted permissions.',
   },
   {
     num: '02',
@@ -43,13 +279,13 @@ const NIGHTLY_STEPS = [
   },
   {
     num: '04',
-    title: 'Write Tomorrow’s Plan (Docs, Not Forms)',
-    desc: 'Creates tomorrow’s plan Doc from your repeating template so you only edit what changes. Because it’s a Google Doc — not a rigid form — write naturally like an essay or like talking to ChatGPT.',
+    title: 'Write a Plan in Google Docs (Not Forms)',
+    desc: 'Creates a plan document from your repeating template. You can write naturally and include tomorrow or other explicit future dates for the AI to interpret.',
   },
   {
     num: '05',
-    title: 'AI Parses & Auto-Applies Tomorrow',
-    desc: 'AI reads your plain-text plan Doc to extract sleep start time, wake-up alarm, tasks, study sessions, and allotted free time — then updates Google Calendar, Google Tasks, your alarm, sleep schedule, and distracting-app limits automatically.',
+    title: 'AI Turns Your Dated Plan into Actions',
+    desc: 'AI reads dates and times in your plan and can create tasks and calendar events, set alarms and sleep schedules, and adjust app limits or supported settings. Plans can include tomorrow or later dates; available actions depend on your settings and permissions.',
   },
   {
     num: '06',
@@ -77,14 +313,31 @@ const AI_PROVIDERS = [
   'Ollama / LM Studio / Local OpenAI-Compatible',
 ];
 
+const GOOGLE_CLOUD_SETUP_PROMPT = `Help me set up a Google Cloud Console project for an open-source local-first Android app called "Reality".
+
+Walk me through these steps one by one. Don't give me the next step until I say "done".
+
+Step 1: Go to Google Cloud Console and create a new project.
+Step 2: Enable: Google Calendar API, Google Tasks API, Google Drive API.
+Step 3: Setup OAuth Consent Screen as External and add my email under Test Users.
+Step 4: Add scopes:
+- https://www.googleapis.com/auth/calendar.events
+- https://www.googleapis.com/auth/drive.file
+- https://www.googleapis.com/auth/tasks
+- https://www.googleapis.com/auth/userinfo.email
+- https://www.googleapis.com/auth/userinfo.profile
+- openid
+Step 5: Go to Credentials -> Create Credentials -> OAuth Client ID -> Desktop app.
+Step 6: Give me the Client ID and Client Secret so I can paste them in Reality -> Profile -> Settings icon.`;
+
 const FAQ_ITEMS = [
   {
     q: 'How does the 6-step Nightly Protocol work without a Neubofy backend server?',
-    a: 'Every night (ideally 10 PM – 12 AM before sleeping), Reality runs all 6 steps directly between your Android phone and your own Google account: it gathers your day’s stats, generates a smart Google Docs diary with targeted questions, checks if you answered honestly (rejecting lazy answers), opens your repeating plan Doc so you can write naturally like talking to ChatGPT, uses AI to apply your plan across Google Calendar, Tasks, alarms, sleep schedule, and app limits, and saves a daily PDF report to your Google Drive. Neubofy never sits in between.',
+    a: 'The Nightly Protocol runs from your Android phone and uses your own Google account for supported Docs, Drive, Calendar, and Tasks features. It collects selected daily metrics, prepares a diary, evaluates the completed reflection, and helps turn your written plan into scheduled actions and a report. AI can use the dates and times written in the plan, including dates beyond tomorrow; available actions depend on your settings, permissions, and connected accounts.',
   },
   {
-    q: 'Why doesn’t Reality include its own built-in agentic AI chatbot?',
-    a: 'Because your diaries, daily PDF reports, plans, tasks, and calendar all live cleanly inside your own Google account. Google’s own Gemini inside Google Drive, Docs, and Workspace already has native context on your files and is far better than any custom in-app agent — and mostly free. For automated nightly steps (Steps 2, 3, and 5), Reality lets you plug in your own API key from 15+ providers or run local Ollama.',
+    q: 'How does AI work in Reality?',
+    a: 'Reality uses configurable AI for Nightly Protocol tasks such as preparing diary prompts, evaluating reflections, and interpreting written plans. You can connect a supported provider with your own API key or use a compatible local model; availability depends on your configuration. Google Gemini can also be used independently with files in your Google account.',
   },
   {
     q: 'How is Tapasya Clock different from a normal timer or Pomodoro?',
@@ -95,8 +348,8 @@ const FAQ_ITEMS = [
     a: 'The Accessibility Service blocker is paired with a dedicated Strict Mode (timer/password locks + anti-uninstall protection) and syncs with Google Calendar so study sessions automatically block distracting apps and turn on Do Not Disturb. At bedtime, your sleep schedule automatically enables Grayscale and DND, tracks sleep with phone sensors, and wakes you with a multiplication math alarm instead of a slide-to-dismiss button.',
   },
   {
-    q: 'Is Reality really free and open source?',
-    a: 'Yes. Every feature is unlocked for free with zero subscriptions and zero ads, and the full codebase (Android app, website, and release CI) is open source under the GNU General Public License v3.0 (GPL-3.0) on GitHub.',
+    q: 'Is Reality free and open source?',
+    a: 'Reality is published under the GNU General Public License v3.0. Check the current release and repository for the latest source code, licensing details, and distribution information.',
   },
   {
     q: 'Where are my tokens, AI API keys, and backups stored?',
@@ -105,33 +358,20 @@ const FAQ_ITEMS = [
 ];
 
 export default async function Home() {
-  let latestVersion = '1.2.0';
-  let downloadCount = '1000+';
-
-  try {
-    const res = await fetch('https://api.github.com/repos/neubofy/Reality/releases', {
-      next: { revalidate: 360 },
-    });
-    if (res.ok) {
-      const releases = await res.json();
-      if (releases && releases.length > 0) {
-        latestVersion = releases[0].name || latestVersion;
-        let totalDownloads = 0;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        releases.forEach((release: any) => {
-          if (release.assets) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            release.assets.forEach((asset: any) => {
-              totalDownloads += asset.download_count;
-            });
-          }
-        });
-        downloadCount = totalDownloads.toString() + '+';
-      }
-    }
-  } catch (e) {
-    console.error('Failed to fetch release info', e);
+  const [repositoryPayload, releasePayload] = await Promise.all([
+    fetchGitHubJson(''),
+    fetchGitHubJson('releases/latest'),
+  ]);
+  const repository = parseGitHubRepository(repositoryPayload);
+  const latestRelease = parseGitHubRelease(releasePayload);
+  if (repositoryPayload !== null && !repository) {
+    console.error('GitHub returned an invalid Reality repository response.');
   }
+  if (releasePayload !== null && !latestRelease) {
+    console.error('GitHub returned an invalid latest release response.');
+  }
+  const apkAssets = latestRelease?.assets.filter((asset) => /\.apk$/i.test(asset.name)) ?? [];
+  const apkDownloads = apkAssets.reduce((total, asset) => total + asset.downloads, 0);
 
   const structuredData = {
     '@context': 'https://schema.org',
@@ -143,7 +383,7 @@ export default async function Home() {
         alternateName: 'Reality Discipline System',
         operatingSystem: 'Android',
         applicationCategory: 'ProductivityApplication',
-        softwareVersion: latestVersion,
+        ...(latestRelease ? { softwareVersion: latestRelease.tag } : {}),
         isAccessibleForFree: true,
         license: 'https://www.gnu.org/licenses/gpl-3.0.html',
         codeRepository: 'https://github.com/neubofy/Reality',
@@ -164,7 +404,7 @@ export default async function Home() {
           '@id': 'https://reality.neubofy.in/#organization',
         },
         featureList: [
-          '6-step Nightly Protocol (10 PM–12 AM): data fetch, smart Google Docs diary, honesty check & XP score, essay-style plan Doc, AI auto-apply to Calendar/Tasks/alarm/sleep/app limits, and daily PDF report saved to Google Drive',
+          '6-step Nightly Protocol: gathers connected daily data, prepares a Google Docs diary, evaluates reflections, parses explicit plan dates, applies supported tasks/calendar/alarm/sleep/app-limit actions, and saves a report to Google Drive',
           'Direct phone-to-Google Workspace architecture with zero Neubofy backend servers and native Google Gemini compatibility',
           'BYOK multi-provider AI (15+ providers and local Ollama/LM Studio)',
           'Optimized Accessibility Service app & website blocker with dedicated Strict Mode and Calendar-synced auto-blocking & auto-DND',
@@ -173,7 +413,7 @@ export default async function Home() {
           'Habit tracker, unified XP scoring, and on-device PBKDF2-HMAC-SHA256 + AES-256-GCM encrypted Google Drive backups',
         ],
         description:
-          'Your discipline system, running on your own Google account. Reality is a free, open-source (GNU GPL v3.0) Android discipline system with zero developer backend servers.',
+          'Reality is a free, open-source Android focus and life-planning app with app blocking, Nightly Protocol, Tapasya focus timer, sleep routines, and direct Google Workspace integrations.',
       },
       {
         '@type': 'FAQPage',
@@ -228,7 +468,7 @@ export default async function Home() {
       {/* Structured Data (@graph: SoftwareApplication + FAQPage + HowTo) */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
       />
 
       {/* Hero Section */}
@@ -255,21 +495,29 @@ export default async function Home() {
 
               <div className="flex flex-wrap gap-3 pt-1">
                 <div className="flex items-center gap-2 text-gray-300 bg-neural-card/60 px-4 py-2 rounded-lg border border-gray-800">
-                  <Download size={16} className="text-neural-cyan" />
-                  <span className="font-mono text-sm">{downloadCount} Downloads</span>
+                  <Star size={16} className="text-neural-purple" />
+                  <span className="font-mono text-sm">
+                    {repository ? `${formatCount(repository.stargazers)} GitHub stars` : 'GitHub stars unavailable'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-300 bg-neural-card/60 px-4 py-2 rounded-lg border border-gray-800">
-                  <Star size={16} className="text-neural-purple" />
-                  <span className="font-mono text-sm">v{latestVersion}</span>
+                  <Download size={16} className="text-neural-cyan" />
+                  <span className="font-mono text-sm">
+                    {apkAssets.length > 0
+                      ? `${formatCount(apkDownloads)} latest-release APK downloads`
+                      : 'Latest APK data unavailable'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-300 bg-neural-card/60 px-4 py-2 rounded-lg border border-gray-800">
                   <GitFork size={16} className="text-neural-cyan" />
-                  <span className="font-mono text-sm">100% Open Source</span>
+                  <span className="font-mono text-sm">
+                    {latestRelease ? `Latest release ${latestRelease.tag}` : 'Latest release unavailable'}
+                  </span>
                 </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-4 pt-2">
-                <HeroActions latestVersion={latestVersion} />
+                <HeroActions />
               </div>
             </div>
 
@@ -291,6 +539,131 @@ export default async function Home() {
           </div>
         </div>
       </header>
+
+      <section id="github-project" className="border-b border-gray-800 bg-neural-card/30 py-12">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-2">
+              <p className="text-xs font-mono font-bold uppercase tracking-widest text-neural-cyan">
+                Live project information
+              </p>
+              <h2 className="text-2xl font-extrabold text-white">Built in public on GitHub</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-gray-400">
+                Repository activity and release asset counts are fetched on the server from GitHub and refreshed hourly.
+              </p>
+            </div>
+            <a
+              href="https://github.com/neubofy/Reality"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-2 rounded-lg border border-gray-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:border-neural-cyan"
+            >
+              Open GitHub repository <ArrowRight size={16} />
+            </a>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: 'Stars', value: repository ? formatCount(repository.stargazers) : 'Unavailable' },
+              { label: 'Forks', value: repository ? formatCount(repository.forks) : 'Unavailable' },
+              { label: 'Open issues', value: repository ? formatCount(repository.openIssues) : 'Unavailable' },
+              { label: 'License', value: repository?.license ?? 'Unavailable' },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border border-gray-800 bg-neural-card p-5">
+                <p className="text-xs font-mono uppercase tracking-wider text-gray-400">{item.label}</p>
+                <p className="mt-2 text-xl font-bold text-white">{item.value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <article className="rounded-2xl border border-gray-800 bg-neural-card p-6">
+              <h3 className="text-lg font-bold text-white">Repository activity</h3>
+              {repository ? (
+                <>
+                  <p className="mt-3 text-sm leading-relaxed text-gray-300">
+                    {repository.description || 'No repository description is currently published.'}
+                  </p>
+                  <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <dt className="text-gray-400">Primary language</dt>
+                      <dd className="mt-1 text-gray-100">{repository.language || 'Not reported'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-400">Default branch</dt>
+                      <dd className="mt-1 font-mono text-gray-100">{repository.defaultBranch}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-400">Last repository push</dt>
+                      <dd className="mt-1 text-gray-100">{formatDate(repository.pushedAt)}</dd>
+                    </div>
+                  </dl>
+                  {repository.topics.length > 0 && (
+                    <ul aria-label="GitHub topics" className="mt-4 flex flex-wrap gap-2">
+                      {repository.topics.map((topic) => (
+                        <li
+                          key={topic}
+                          className="rounded-full border border-neural-cyan/20 bg-neural-cyan/5 px-3 py-1 text-xs text-neural-cyan"
+                        >
+                          {topic}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <p className="mt-3 text-sm text-gray-400">
+                  GitHub repository details are temporarily unavailable. View the repository for current information.
+                </p>
+              )}
+            </article>
+
+            <article className="rounded-2xl border border-gray-800 bg-neural-card p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Latest stable release</h3>
+                  <p className="mt-1 text-sm text-gray-400">
+                    {latestRelease
+                      ? `${latestRelease.title || latestRelease.tag} · ${formatDate(latestRelease.publishedAt)}`
+                      : 'Release details are temporarily unavailable.'}
+                  </p>
+                </div>
+                {latestRelease && (
+                  <a
+                    href={latestRelease.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-neural-cyan hover:underline"
+                  >
+                    Release notes
+                  </a>
+                )}
+              </div>
+              {apkAssets.length > 0 ? (
+                <ul className="mt-4 space-y-2">
+                  {apkAssets.map((asset) => (
+                    <li key={asset.url}>
+                      <a
+                        href={asset.url}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-800 bg-black/30 px-3 py-2 text-sm hover:border-neural-cyan/50"
+                      >
+                        <span className="break-all font-mono text-gray-200">{asset.name}</span>
+                        <span className="whitespace-nowrap text-xs text-gray-400">
+                          {formatFileSize(asset.size)} · {formatCount(asset.downloads)} downloads
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 text-sm text-gray-400">
+                  No APK download metrics are available for the latest stable release.
+                </p>
+              )}
+            </article>
+          </div>
+        </div>
+      </section>
 
       {/* Quick Feature Jump Bar — 1-Click Access to Every System */}
       <section aria-label="Quick feature navigation" className="bg-neural-card/40 border-b border-gray-800 py-4">
@@ -318,6 +691,9 @@ export default async function Home() {
             <a href="#faq" className="px-3.5 py-1.5 rounded-full bg-white/5 text-gray-200 border border-gray-800 hover:border-gray-600 transition-colors">
               7. FAQ
             </a>
+            <a href="#github-project" className="px-3.5 py-1.5 rounded-full bg-white/5 text-gray-200 border border-gray-800 hover:border-gray-600 transition-colors">
+              GitHub Project
+            </a>
           </div>
         </div>
       </section>
@@ -333,7 +709,7 @@ export default async function Home() {
               Nightly Protocol: The 6-Step Evening Ritual
             </h2>
             <p className="text-gray-300 text-base leading-relaxed">
-              Nightly Protocol is a manual 6-step routine before bed designed so you genuinely recall your day, get scored honestly (report + XP across everything), and set up tomorrow automatically. Because Reality connects directly to your diary, plan, tasks, Google Calendar, Android Health Connect, and device usage stats, it already knows almost everything you did today.
+              Nightly Protocol is a manual evening routine for reflecting on connected activity and preparing your upcoming schedule. It can use available diary, plan, task, Calendar, Health Connect, and device-usage data; the data and actions available depend on your permissions and account setup.
             </p>
           </div>
 
@@ -354,7 +730,7 @@ export default async function Home() {
             ))}
           </div>
 
-          {/* Direct-to-Google + Native Gemini Callout */}
+          {/* Direct-to-Google + AI configuration callout */}
           <div className="bg-neural-card border border-gray-800 rounded-2xl p-6 sm:p-8 grid md:grid-cols-2 gap-8 items-center">
             <div className="space-y-3">
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
@@ -368,10 +744,10 @@ export default async function Home() {
             <div className="space-y-3 border-t md:border-t-0 md:border-l border-gray-800 pt-6 md:pt-0 md:pl-8">
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
                 <Cpu size={20} className="text-neural-purple" />
-                Why No Built-In In-App Agentic AI Chatbot?
+                AI for Your Evening Workflow
               </h3>
               <p className="text-gray-300 text-sm leading-relaxed">
-                You&apos;ve already given Google plenty of your data — so Reality puts the full Google platform to work. Because your diaries, plans, PDF reports, tasks, and calendar live cleanly inside your own Google account, <strong>Google Gemini inside Drive &amp; Docs</strong> already understands your history and can act on it natively — better than any custom in-app agent, and mostly free.
+                Reality uses configurable AI for specific Nightly Protocol tasks, including interpreting your written plan. You choose a supported provider and key or a compatible local model; you can also use Google Gemini independently with documents in your Google account.
               </p>
             </div>
           </div>
@@ -571,7 +947,7 @@ export default async function Home() {
             </span>
             <h2 className="text-3xl md:text-4xl font-extrabold text-white">Screens &amp; Controls</h2>
             <p className="text-gray-400 max-w-xl mx-auto text-sm">
-              Select any screen below to inspect how each part of Reality works on Android.
+              A server-rendered visual tour of the Android app, available in the initial page response.
             </p>
           </div>
           <ScreenshotGallery />
@@ -649,31 +1025,17 @@ export default async function Home() {
               <div className="pt-6 border-t border-gray-800">
                 <h4 className="text-base font-bold text-white mb-2">Prefer step-by-step guidance?</h4>
                 <p className="text-gray-400 text-xs mb-3">
-                  Copy this prompt into Gemini or ChatGPT to walk through the Google Cloud setup one step at a time.
+                  Use this prompt with an AI assistant for step-by-step guidance. The prompt is included in the server-rendered page and can be selected and copied.
                 </p>
-                <div className="relative">
-                  <div className="bg-[#0d1117] text-gray-300 text-xs font-mono p-4 rounded-xl overflow-x-auto border border-gray-800">
-                    <pre className="whitespace-pre-wrap">
-{`Help me set up a Google Cloud Console project for an open-source local-first Android app called "Reality".
-
-Walk me through these steps one by one. Don't give me the next step until I say "done".
-
-Step 1: Go to Google Cloud Console and create a new project.
-Step 2: Enable: Google Calendar API, Google Tasks API, Google Drive API.
-Step 3: Setup OAuth Consent Screen as External and add my email under Test Users.
-Step 4: Add scopes:
-- https://www.googleapis.com/auth/calendar.events
-- https://www.googleapis.com/auth/drive.file
-- https://www.googleapis.com/auth/tasks
-- https://www.googleapis.com/auth/userinfo.email
-- https://www.googleapis.com/auth/userinfo.profile
-- openid
-Step 5: Go to Credentials -> Create Credentials -> OAuth Client ID -> Desktop app.
-Step 6: Give me the Client ID and Client Secret so I can paste them in Reality -> Profile -> Settings icon.`}
-                    </pre>
+                <details className="relative rounded-xl border border-gray-800 bg-[#0d1117]">
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-neural-cyan">
+                    Show Google Cloud setup prompt
+                  </summary>
+                  <div className="px-4 pb-4 text-gray-300 text-xs font-mono overflow-x-auto">
+                    <CopyPromptButton prompt={GOOGLE_CLOUD_SETUP_PROMPT} />
+                    <pre className="whitespace-pre-wrap pt-8">{GOOGLE_CLOUD_SETUP_PROMPT}</pre>
                   </div>
-                  <CopyPromptButton />
-                </div>
+                </details>
               </div>
             </div>
           </div>
