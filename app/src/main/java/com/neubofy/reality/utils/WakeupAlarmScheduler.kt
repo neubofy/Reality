@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Build
 import com.neubofy.reality.receivers.WakeupAlarmReceiver
 import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 import com.neubofy.reality.utils.TerminalLogger
 
 object WakeupAlarmScheduler {
@@ -34,21 +36,36 @@ object WakeupAlarmScheduler {
         val currentDay = now.get(Calendar.DAY_OF_WEEK)
 
         for (alarm in alarms) {
-            val alarmMins = alarm.hour * 60 + alarm.minute
             val alarmCal = Calendar.getInstance()
-            alarmCal.set(Calendar.HOUR_OF_DAY, alarm.hour)
-            alarmCal.set(Calendar.MINUTE, alarm.minute)
-            alarmCal.set(Calendar.SECOND, 0)
-            alarmCal.set(Calendar.MILLISECOND, 0)
-
-            if (alarm.repeatDays.isEmpty()) {
-                if (alarmMins <= currentMins) {
-                    alarmCal.add(Calendar.DAY_OF_YEAR, 1)
+            val scheduledDate = alarm.scheduledDate?.let {
+                try {
+                    LocalDate.parse(it)
+                } catch (e: Exception) {
+                    TerminalLogger.log("WAKEUP ALARM: Ignoring invalid scheduled date for ${alarm.id}: $it")
+                    null
                 }
+            }
+
+            if (!alarm.scheduledDate.isNullOrBlank() && scheduledDate == null) continue
+
+            if (scheduledDate != null) {
+                alarmCal.timeInMillis = scheduledDate.atTime(alarm.hour, alarm.minute)
+                    .atZone(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+                if (alarmCal.timeInMillis <= now.timeInMillis) continue
             } else {
-                if (alarm.repeatDays.contains(currentDay) && alarmMins > currentMins) {
-                    // Today, later
-                } else {
+                val alarmMins = alarm.hour * 60 + alarm.minute
+                alarmCal.set(Calendar.HOUR_OF_DAY, alarm.hour)
+                alarmCal.set(Calendar.MINUTE, alarm.minute)
+                alarmCal.set(Calendar.SECOND, 0)
+                alarmCal.set(Calendar.MILLISECOND, 0)
+
+                if (alarm.repeatDays.isEmpty()) {
+                    if (alarmMins <= currentMins) {
+                        alarmCal.add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                } else if (!alarm.repeatDays.contains(currentDay) || alarmMins <= currentMins) {
                     var daysToAdd = 1
                     while (!alarm.repeatDays.contains((currentDay + daysToAdd - 1) % 7 + 1)) {
                         daysToAdd++
@@ -90,6 +107,8 @@ object WakeupAlarmScheduler {
             }
             val timeStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(nextAlarmTime))
             TerminalLogger.log("WAKEUP ALARM: Scheduled next alarm at $timeStr")
+        } else {
+            cancelAlarm(context)
         }
     }
 

@@ -132,15 +132,14 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
             val todayEnd = todayStart + (24 * 60 * 60 * 1000L)
             val lastSyncDate = prefs.getLong(KEY_LAST_SYNC_DATE, 0L)
             val isDayChanged = lastSyncDate < todayStart
+            val fetchedEvents = fetchCalendarEvents(applicationContext, finalCalendarIds, todayStart, todayEnd)
+            com.neubofy.reality.utils.NetworkIssueReporter.clearLastRequestFailure(applicationContext)
 
             if (isDayChanged) {
                 dao.clearGoogleEvents()
                 TerminalLogger.log("CALENDAR SYNC: New day detected — cleared previous Google events")
             }
 
-            prefs.edit().putLong(KEY_LAST_SYNC_DATE, System.currentTimeMillis()).apply()
-
-            val fetchedEvents = fetchCalendarEvents(applicationContext, finalCalendarIds, todayStart, todayEnd)
             var hasChanges = false
 
             if (isDayChanged) {
@@ -191,6 +190,8 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
                 }
             }
 
+            prefs.edit().putLong(KEY_LAST_SYNC_DATE, System.currentTimeMillis()).apply()
+
             if (hasChanges || isDayChanged) {
                 com.neubofy.reality.utils.SmartScheduleManager.scheduleNextTransition(applicationContext)
                 val intent = android.content.Intent("com.neubofy.reality.refresh.focus_mode")
@@ -200,13 +201,19 @@ class CalendarSyncWorker(context: Context, params: WorkerParameters) : Coroutine
 
             Result.success()
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(applicationContext, e)
             TerminalLogger.log("CALENDAR SYNC ERROR: ${e.message}")
             val errorIntent = android.content.Intent("com.neubofy.reality.CALENDAR_SYNC_ERROR").apply {
                 setPackage(applicationContext.packageName)
                 putExtra("error_message", e.message)
             }
             applicationContext.sendBroadcast(errorIntent)
-            Result.failure(androidx.work.workDataOf("error" to (e.message ?: "Unknown error")))
+            Result.failure(
+                androidx.work.workDataOf(
+                    "error" to (e.message ?: "Unknown error"),
+                    "network_error" to com.neubofy.reality.utils.NetworkIssueReporter.isNetworkFailure(e)
+                )
+            )
         }
     }
 

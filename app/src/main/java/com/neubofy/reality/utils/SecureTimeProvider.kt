@@ -121,6 +121,7 @@ object SecureTimeProvider {
                         .putLong(KEY_LAST_KNOWN_ELAPSED, elapsedRealtime)
                         .putLong(KEY_LAST_RECORDED_TIME, networkTime)
                         .apply()
+                    NetworkIssueReporter.clearLastRequestFailure(context)
                     
                     TerminalLogger.log("SECURE TIME: Synced with network. Time: " + format.format(date))
                     return@withContext true
@@ -128,6 +129,7 @@ object SecureTimeProvider {
             }
         } catch (e: Exception) {
             TerminalLogger.log("SECURE TIME ERROR: Network sync failed: ${e.message}")
+            NetworkIssueReporter.reportRequestFailure(context, e)
         }
         return@withContext false
     }

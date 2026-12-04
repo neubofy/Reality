@@ -98,25 +98,24 @@ class ScheduleListActivity : BaseActivity() {
         android.widget.Toast.makeText(this, "\uD83D\uDCC5 Syncing calendar...", android.widget.Toast.LENGTH_SHORT).show()
 
         // Always trigger sync regardless of auto-sync toggle (pull = explicit user intent)
-        val tag = "manual_calendar_sync"
         val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.neubofy.reality.workers.CalendarSyncWorker>()
-            .addTag(tag)
             .build()
 
         val workManager = androidx.work.WorkManager.getInstance(applicationContext)
         workManager.enqueue(workRequest)
 
-        workManager.getWorkInfosByTagLiveData(tag).observe(this) { workInfos ->
-            val info = workInfos?.firstOrNull() ?: return@observe
-            if (info.state == androidx.work.WorkInfo.State.SUCCEEDED ||
-                info.state == androidx.work.WorkInfo.State.FAILED ||
-                info.state == androidx.work.WorkInfo.State.CANCELLED
-            ) {
+        val workInfoLiveData = workManager.getWorkInfoByIdLiveData(workRequest.id)
+        val observer = object : androidx.lifecycle.Observer<androidx.work.WorkInfo?> {
+            override fun onChanged(workInfo: androidx.work.WorkInfo?) {
+                workInfo ?: return
+                if (!workInfo.state.isFinished) return
+                workInfoLiveData.removeObserver(this)
+
                 loadSchedules()
                 binding.swipeRefresh.isRefreshing = false
-                                if (info.state == androidx.work.WorkInfo.State.FAILED) {
-                        val errorMsg = info.outputData.getString("error") ?: "Sync failed."
-                        if (errorMsg.contains("Not signed in") || errorMsg.contains("Unauthorized") || errorMsg.contains("401") || errorMsg.contains("Workspace connection") || errorMsg.contains("connection required")) {
+                if (workInfo.state == androidx.work.WorkInfo.State.FAILED) {
+                    val errorMsg = workInfo.outputData.getString("error") ?: "Sync failed."
+                    if (errorMsg.contains("Not signed in") || errorMsg.contains("Unauthorized") || errorMsg.contains("401") || errorMsg.contains("Workspace connection") || errorMsg.contains("connection required")) {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ScheduleListActivity)
                             .setTitle("Authentication Error")
                             .setMessage("Your Google Workspace session is missing or expired. Please go to the Profile page to sign in again.")
@@ -128,11 +127,15 @@ class ScheduleListActivity : BaseActivity() {
                             .setNegativeButton("Cancel", null)
                             .show()
                     } else {
-                        android.widget.Toast.makeText(this@ScheduleListActivity, "Error: $errorMsg", android.widget.Toast.LENGTH_LONG).show()
+                        val isNetworkError = workInfo.outputData.getBoolean("network_error", false)
+                        if (!isNetworkError) {
+                            android.widget.Toast.makeText(this@ScheduleListActivity, "Error: $errorMsg", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
         }
+        workInfoLiveData.observe(this, observer)
     }
 
     private fun setupDateHeader() {

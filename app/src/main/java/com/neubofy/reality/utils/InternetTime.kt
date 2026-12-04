@@ -16,7 +16,7 @@ object InternetTime {
      * SECURITY: Never silently fallback to System.currentTimeMillis() because
      * that is manipulable by the user (clock change bypass).
      */
-    suspend fun getTimeOrNull(): Long? = withContext(Dispatchers.IO) {
+    suspend fun getTimeOrNull(context: Context? = null): Long? = withContext(Dispatchers.IO) {
         try {
             val url = URL("https://www.google.com")
             val conn = url.openConnection() as HttpURLConnection
@@ -30,11 +30,13 @@ object InternetTime {
                 val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US)
                 val date = format.parse(dateStr)
                 if (date != null) {
+                    context?.let { NetworkIssueReporter.clearLastRequestFailure(it) }
                     return@withContext date.time
                 }
             }
         } catch (e: Exception) {
             TerminalLogger.log("INTERNET TIME: Network time fetch failed: ${e.message}")
+            context?.let { NetworkIssueReporter.reportRequestFailure(it, e) }
         }
         return@withContext null
     }
@@ -44,7 +46,7 @@ object InternetTime {
      * instead of raw System.currentTimeMillis() when network is unavailable.
      */
     suspend fun getTime(context: Context? = null): Long = withContext(Dispatchers.IO) {
-        val networkTime = getTimeOrNull()
+        val networkTime = getTimeOrNull(context)
         if (networkTime != null) return@withContext networkTime
         // Fallback to SecureTimeProvider (anti-tamper monotonic clock) if available
         if (context != null) {

@@ -64,6 +64,7 @@ object GoogleCalendarManager {
                 TerminalLogger.log("CALENDAR API: Created event '${createdEvent.summary}' (ID: ${createdEvent.id})")
                 createdEvent.id
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("CALENDAR API: Error creating event - ${e.message}")
                 null
             }
@@ -128,6 +129,7 @@ object GoogleCalendarManager {
                     } ?: emptyList()
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("CALENDAR API: Error fetching events - ${e.message}")
                 throw e // CRITICAL: Throw the error so the Worker knows it failed and doesn't wipe the local database!
             }

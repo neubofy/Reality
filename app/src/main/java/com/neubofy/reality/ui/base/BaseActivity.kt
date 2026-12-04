@@ -1,15 +1,29 @@
 package com.neubofy.reality.ui.base
 
 import android.app.Dialog
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.Gravity
 import android.view.Window
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.ImageView
 import android.view.animation.AnimationUtils
 import androidx.appcompat.app.AppCompatActivity
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import com.google.android.material.snackbar.Snackbar
 import com.neubofy.reality.R
+import com.neubofy.reality.utils.NetworkIssueReporter
+import com.neubofy.reality.utils.NetworkUtils
 import com.neubofy.reality.utils.ThemeManager
 
 /**
@@ -18,6 +32,25 @@ import com.neubofy.reality.utils.ThemeManager
 open class BaseActivity : AppCompatActivity() {
 
     private var loadingDialog: Dialog? = null
+    private var networkBanner: Snackbar? = null
+    private var networkBannerMessage: String? = null
+    private var lastValidatedInternet: Boolean? = null
+
+    private val networkIssueReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            refreshNetworkBanner()
+        }
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = refreshNetworkBannerOnMainThread()
+        override fun onLost(network: Network) = refreshNetworkBannerOnMainThread()
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            refreshNetworkBannerOnMainThread()
+        }
+    }
+
+    private var networkCallbackRegistered = false
 
     override fun attachBaseContext(newBase: android.content.Context) {
         val scale = ThemeManager.getFontSizeScale(newBase)
@@ -76,11 +109,101 @@ open class BaseActivity : AppCompatActivity() {
             identityUpdateReceiver,
             filter
         )
+        LocalBroadcastManager.getInstance(this).registerReceiver(
+            networkIssueReceiver,
+            IntentFilter(NetworkIssueReporter.action())
+        )
+        registerNetworkCallback()
+        refreshNetworkBanner()
     }
 
     override fun onPause() {
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(networkIssueReceiver)
+        if (networkCallbackRegistered) {
+            val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+            networkCallbackRegistered = false
+        }
+        networkBanner?.dismiss()
+        networkBanner = null
+        networkBannerMessage = null
         super.onPause()
         androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(this).unregisterReceiver(identityUpdateReceiver)
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallbackRegistered) return
+        val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        } catch (e: RuntimeException) {
+            com.neubofy.reality.utils.TerminalLogger.log("NETWORK: Unable to monitor connectivity - ${e.message}")
+        }
+    }
+
+    private fun refreshNetworkBannerOnMainThread() {
+        runOnUiThread { refreshNetworkBanner() }
+    }
+
+    private fun refreshNetworkBanner() {
+        if (isFinishing || isDestroyed) return
+
+        val hasInternet = NetworkUtils.isInternetAvailable(this)
+        val hadValidatedInternet = lastValidatedInternet
+        lastValidatedInternet = hasInternet
+        if (hadValidatedInternet == false && hasInternet) {
+            NetworkIssueReporter.clearLastRequestFailure(this)
+        }
+        val requestFailure = NetworkIssueReporter.getLastRequestFailure(this)
+        val message = when {
+            !hasInternet -> "Internet connection unavailable. Check Wi-Fi or mobile data."
+            requestFailure != null -> requestFailure
+            else -> null
+        }
+
+        if (message == null) {
+            networkBanner?.dismiss()
+            networkBanner = null
+            networkBannerMessage = null
+            return
+        }
+
+        if (networkBannerMessage == message && networkBanner != null) return
+
+        networkBanner?.dismiss()
+        val banner = Snackbar.make(
+            findViewById(android.R.id.content),
+            message,
+            Snackbar.LENGTH_INDEFINITE
+        )
+        when (val params = banner.view.layoutParams) {
+            is FrameLayout.LayoutParams -> params.gravity = Gravity.TOP
+            is androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams -> params.gravity = Gravity.TOP
+        }
+        banner.setBackgroundTint(Color.rgb(155, 44, 44))
+        banner.setTextColor(Color.WHITE)
+        banner.setActionTextColor(Color.WHITE)
+        if (hasInternet) {
+            banner.setAction("Dismiss") {
+                NetworkIssueReporter.clearLastRequestFailure(this)
+            }
+        } else {
+            banner.setAction("Settings") {
+                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            }
+        }
+        banner.addCallback(object : Snackbar.Callback() {
+            override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                if (networkBanner === banner) {
+                    networkBanner = null
+                    networkBannerMessage = null
+                }
+            }
+        })
+        networkBanner = banner
+        networkBannerMessage = message
+        banner.show()
     }
 
     open fun onIdentityUpdated() {

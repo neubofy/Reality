@@ -352,6 +352,7 @@ object GoogleAuthManager {
                     }
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("GOOGLE AUTH: Token refresh failed - ${e.message}")
             }
             return@withContext false
@@ -410,6 +411,7 @@ object GoogleAuthManager {
                 }
             } catch (e: Exception) {
                 TerminalLogger.log("GOOGLE AUTH: Token exchange failed - ${e.message}")
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 com.neubofy.reality.utils.TerminalLogger.log("ERROR: ${e.message}")
             }
             return@withContext false
@@ -422,6 +424,8 @@ object GoogleAuthManager {
             val connection = url.openConnection() as HttpURLConnection
             connection.setRequestProperty("Authorization", "Bearer $accessToken")
             connection.requestMethod = "GET"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
 
             if (connection.responseCode == 200) {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
@@ -441,6 +445,7 @@ object GoogleAuthManager {
             }
         } catch (e: Exception) {
             TerminalLogger.log("GOOGLE AUTH: Failed to fetch user info - ${e.message}")
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
         }
     }
 
@@ -657,6 +662,7 @@ object GoogleAuthManager {
             }
             throw e
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             val msg = e.message?.lowercase() ?: ""
             if (msg.contains("401") || msg.contains("invalid_credentials") || msg.contains("token expired")) {
                 TerminalLogger.log("GOOGLE AUTH: Token expired in request, attempting force refresh...")

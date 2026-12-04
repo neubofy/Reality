@@ -288,7 +288,8 @@ class SmartSleepActivity : BaseActivity() {
                 val swAlarmEnabled = view.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(com.neubofy.reality.R.id.swAlarmEnabled)
                 val btnSettings = view.findViewById<android.widget.ImageButton>(com.neubofy.reality.R.id.btnSettings)
 
-                tvAlarmTime.text = String.format("%02d:%02d", alarm.hour, alarm.minute)
+                val alarmTime = String.format("%02d:%02d", alarm.hour, alarm.minute)
+                tvAlarmTime.text = alarm.scheduledDate?.let { "$it · $alarmTime" } ?: alarmTime
                 tvAlarmName.text = alarm.title
                 swAlarmEnabled.isChecked = alarm.isEnabled
 
@@ -360,7 +361,8 @@ class SmartSleepActivity : BaseActivity() {
                 val btnRestore = view.findViewById<android.widget.ImageButton>(com.neubofy.reality.R.id.btnRestore)
                 val btnDeletePermanent = view.findViewById<android.widget.ImageButton>(com.neubofy.reality.R.id.btnDeletePermanent)
 
-                tvAlarmTime.text = String.format("%02d:%02d", alarm.hour, alarm.minute)
+                val alarmTime = String.format("%02d:%02d", alarm.hour, alarm.minute)
+                tvAlarmTime.text = alarm.scheduledDate?.let { "$it · $alarmTime" } ?: alarmTime
                 tvAlarmName.text = alarm.title
 
                 btnRestore.setOnClickListener {

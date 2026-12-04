@@ -12,5 +12,6 @@ data class WakeupAlarm(
     var vibrationEnabled: Boolean = true,
     var snoozeIntervalMins: Int = 3,
     var maxAttempts: Int = 5,
-    var isDeleted: Boolean = false // For recycle bin functionality
+    var isDeleted: Boolean = false, // For recycle bin functionality
+    var scheduledDate: String? = null
 )

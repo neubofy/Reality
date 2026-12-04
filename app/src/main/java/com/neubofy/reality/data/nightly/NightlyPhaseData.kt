@@ -260,6 +260,7 @@ class NightlyPhaseData(
             listener.onStepCompleted(NightlySteps.STEP_FETCH_ANALYTICS, "Analytics Fetched", details)
             saveStepState(NightlySteps.STEP_FETCH_ANALYTICS, StepProgress.STATUS_COMPLETED, details, resultJson)
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_FETCH_ANALYTICS, "Error collecting analytics: ${e.message}", listener)
             listener.onError(NightlySteps.STEP_FETCH_ANALYTICS, "Analytics Fetch Failed: ${e.message}")
             saveStepState(NightlySteps.STEP_FETCH_ANALYTICS, StepProgress.STATUS_ERROR, e.message)

@@ -23,6 +23,15 @@ object GoogleDriveManager {
     
     private const val APP_NAME = "Reality"
     private const val APP_FOLDER_NAME = "Reality App Data"
+
+    private inline fun <T> withNetworkReporting(context: Context, request: () -> T): T {
+        return try {
+            request()
+        } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
+            throw e
+        }
+    }
     
     private fun getDriveService(context: Context): Drive? {
         val credential = GoogleAuthManager.getGoogleCredential(context) ?: return null
@@ -59,6 +68,7 @@ object GoogleDriveManager {
                     result.files ?: emptyList()
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error listing files - ${e.message}")
                 emptyList()
             }
@@ -89,6 +99,7 @@ object GoogleDriveManager {
 
                 file.id
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("Drive Error: Failed to create spreadsheet '$title' - ${e.message}")
                 null
             }
@@ -120,6 +131,7 @@ object GoogleDriveManager {
                     null
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error searching file - ${e.message}")
                 null
             }
@@ -139,10 +151,12 @@ object GoogleDriveManager {
             // Check if folder exists
             val safeFolder = folderName.replace("\\", "\\\\").replace("'", "\\'")
             val query = "name = '$safeFolder' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-            val existing = service.files().list()
-                .setQ(query)
-                .setFields("files(id, name)")
-                .execute()
+            val existing = withNetworkReporting(context) {
+                service.files().list()
+                    .setQ(query)
+                    .setFields("files(id, name)")
+                    .execute()
+            }
             
             if (existing.files?.isNotEmpty() == true) {
                 return@withContext Pair(existing.files[0].id, false)
@@ -154,9 +168,11 @@ object GoogleDriveManager {
                 mimeType = "application/vnd.google-apps.folder"
             }
             
-            val folder = service.files().create(folderMetadata)
-                .setFields("id")
-                .execute()
+            val folder = withNetworkReporting(context) {
+                service.files().create(folderMetadata)
+                    .setFields("id")
+                    .execute()
+            }
             
             TerminalLogger.log("DRIVE API: Created folder '$folderName' with ID: ${folder.id}")
             Pair(folder.id, true)
@@ -170,6 +186,7 @@ object GoogleDriveManager {
         return try {
             getOrCreateFolder(context, APP_FOLDER_NAME).first
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             TerminalLogger.log("DRIVE API: Error creating app folder - ${e.message}")
             null
         }
@@ -205,6 +222,7 @@ object GoogleDriveManager {
                 TerminalLogger.log("DRIVE API: Uploaded file with ID: ${file.id}")
                 file.id
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error uploading file - ${e.message}")
                 null
             }
@@ -224,6 +242,7 @@ object GoogleDriveManager {
                 
                 outputStream.toByteArray()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error downloading file - ${e.message}")
                 null
             }
@@ -240,6 +259,7 @@ object GoogleDriveManager {
                 service.files().delete(fileId).execute()
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error deleting file - ${e.message}")
                 false
             }
@@ -279,6 +299,7 @@ object GoogleDriveManager {
                 TerminalLogger.log("DRIVE API: Moved file $fileId to folder $folderId")
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DRIVE API: Error moving file - ${e.message}")
                 false
             }
@@ -296,6 +317,7 @@ object GoogleDriveManager {
                 service.files().get(fileId).setFields("id").execute()
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 // Determine if it's a 404 Not Found
                 if (e.message?.contains("404") == true || 
                     e.message?.contains("File not found") == true ||

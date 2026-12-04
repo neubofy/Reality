@@ -46,7 +46,7 @@ object UpdateManager {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val releases = fetchGitHubReleases()
+                val releases = fetchGitHubReleases(context)
                 if (releases != null) {
                     var bestRelease: JSONObject? = null
                     var bestApkUrl = ""
@@ -107,18 +107,19 @@ object UpdateManager {
                     } else {
                         if (!silent) withContext(Dispatchers.Main) { onCheckComplete?.invoke() }
                     }
+                    prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
                 } else {
                     if (!silent) withContext(Dispatchers.Main) { onCheckComplete?.invoke() }
                 }
-                prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
             } catch (e: Exception) {
                 Log.e(TAG, "Update check failed", e)
+                NetworkIssueReporter.reportRequestFailure(context, e)
                 if (!silent) withContext(Dispatchers.Main) { onCheckComplete?.invoke() }
             }
         }
     }
 
-    private fun fetchGitHubReleases(): JSONArray? {
+    private fun fetchGitHubReleases(context: Context): JSONArray? {
         return try {
             val url = URL(GITHUB_API_URL)
             val connection = url.openConnection() as HttpURLConnection
@@ -127,8 +128,11 @@ object UpdateManager {
             connection.readTimeout = 10000
             
             val content = connection.inputStream.bufferedReader().use { it.readText() }
+            NetworkIssueReporter.clearLastRequestFailure(context)
             JSONArray(content)
         } catch (e: Exception) {
+            NetworkIssueReporter.reportRequestFailure(context, e)
+            Log.e(TAG, "Unable to fetch GitHub releases", e)
             null
         }
     }

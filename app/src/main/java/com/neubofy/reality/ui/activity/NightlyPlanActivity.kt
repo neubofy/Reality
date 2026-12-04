@@ -102,7 +102,7 @@ class NightlyPlanActivity : BaseActivity() {
     }
 
     private fun loadPlanData() {
-        val formatter = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")
+        val formatter = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy")
         binding.tvHeaderDate.text = "Plan for ${selectedDate.plusDays(1).format(formatter)}"
 
         lifecycleScope.launch {
@@ -130,6 +130,10 @@ class NightlyPlanActivity : BaseActivity() {
     private fun parseAndDisplayPlan(jsonString: String) {
         try {
             val json = JSONObject(jsonString)
+            val targetDate = json.optString("targetDate")
+            if (targetDate.isNotBlank() && targetDate != "null") {
+                binding.tvHeaderDate.text = "Plan for ${LocalDate.parse(targetDate).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy"))}"
+            }
             
             // 1. Mentorship
             val mentorship = json.optString("mentorship", "No specific advice generated.")
@@ -148,7 +152,12 @@ class NightlyPlanActivity : BaseActivity() {
 
             if (wakeupTime.isNotEmpty()) {
                 binding.layoutWakeupTime.visibility = View.VISIBLE
-                binding.tvWakeupTime.text = wakeupTime
+                val wakeupDate = json.optString("wakeupDate")
+                binding.tvWakeupTime.text = if (wakeupDate.isNotBlank() && wakeupDate != "null") {
+                    "$wakeupDate · $wakeupTime"
+                } else {
+                    wakeupTime
+                }
             } else {
                 binding.layoutWakeupTime.visibility = View.GONE
             }
@@ -161,7 +170,8 @@ class NightlyPlanActivity : BaseActivity() {
                 for (i in 0 until tasks.length()) {
                     val task = tasks.getJSONObject(i)
                     val title = task.optString("title")
-                    val time = task.optString("startTime", "")
+                    val time = task.optString("dueTime").ifBlank { task.optString("startTime", "") }
+                    val dueDate = task.optString("dueDate")
                     
                     val itemView = LayoutInflater.from(this).inflate(R.layout.item_task_log, binding.layoutTasksContainer, false)
                     val tvTitle = itemView.findViewById<TextView>(R.id.tv_log_title)
@@ -169,7 +179,10 @@ class NightlyPlanActivity : BaseActivity() {
                     val iconStatus = itemView.findViewById<android.widget.ImageView>(R.id.img_log_status) // generic icon
 
                     tvTitle.text = title
-                    tvDetails.text = if (time.isNotEmpty()) "Time: $time" else ""
+                    tvDetails.text = listOf(
+                        dueDate.takeUnless { it.isBlank() || it == "null" },
+                        time.takeIf { it.isNotBlank() }?.let { "Time: $it" }
+                    ).filterNotNull().joinToString(" · ")
                     iconStatus.setImageResource(R.drawable.baseline_check_circle_24) // Simple icon reuse
                     
                     binding.layoutTasksContainer.addView(itemView)
@@ -186,6 +199,7 @@ class NightlyPlanActivity : BaseActivity() {
                 for (i in 0 until events.length()) {
                     val event = events.getJSONObject(i)
                     val title = event.optString("title")
+                    val date = event.optString("date")
                     val startTime = event.optString("startTime")
                     val endTime = event.optString("endTime")
                     
@@ -194,7 +208,10 @@ class NightlyPlanActivity : BaseActivity() {
                     val tvDetails = itemView.findViewById<TextView>(R.id.tv_log_details)
                     
                     tvTitle.text = title
-                    tvDetails.text = "$startTime - $endTime"
+                    tvDetails.text = listOf(
+                        date.takeUnless { it.isBlank() || it == "null" },
+                        "$startTime - $endTime"
+                    ).filterNotNull().joinToString(" · ")
                     
                     binding.layoutEventsContainer.addView(itemView)
                 }

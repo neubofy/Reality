@@ -254,6 +254,7 @@ class NightlyPhaseAnalysis(
             listener.onStepCompleted(NightlySteps.STEP_SAVE_ANALYTICS, "Analytics Saved", details)
             saveStepState(NightlySteps.STEP_SAVE_ANALYTICS, StepProgress.STATUS_COMPLETED, details, resultJson)
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_SAVE_ANALYTICS, "Error saving analytics: ${e.message}", listener)
             listener.onError(NightlySteps.STEP_SAVE_ANALYTICS, "Analysis Failed: ${e.message}")
             saveStepState(NightlySteps.STEP_SAVE_ANALYTICS, StepProgress.STATUS_ERROR, e.message)

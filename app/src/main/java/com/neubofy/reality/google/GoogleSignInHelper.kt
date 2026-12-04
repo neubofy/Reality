@@ -53,6 +53,9 @@ object GoogleSignInHelper {
                     }
                 } catch (e: Exception) {
                     TerminalLogger.log("GOOGLE AUTH: Sign-in failed or cancelled - ${e.message}")
+                    context?.let {
+                        com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(it, e)
+                    }
                     finishAuth(false)
                 }
             } else {
@@ -78,6 +81,9 @@ object GoogleSignInHelper {
                                         }
                                     } catch (e: Exception) {
                                         TerminalLogger.log("GOOGLE AUTH: Failed to get GoogleAuthUtil token - ${e.message}")
+                                        context?.let {
+                                            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(it, e)
+                                        }
                                     }
                                 }
 

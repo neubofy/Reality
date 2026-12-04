@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
@@ -175,7 +176,8 @@ $previousReport"""
         context: Context,
         modelString: String,
         planContent: String,
-        taskListConfigs: List<com.neubofy.reality.data.db.TaskListConfig> = emptyList()
+        taskListConfigs: List<com.neubofy.reality.data.db.TaskListConfig> = emptyList(),
+        referenceDate: LocalDate = LocalDate.now()
     ): String = withContext(Dispatchers.IO) {
         
         TerminalLogger.log("Nightly AI: Analyzing plan with model: $modelString")
@@ -202,8 +204,25 @@ $previousReport"""
         if (systemPrompt.contains("{plan_content}")) {
             systemPrompt = systemPrompt.replace("{plan_content}", cleanPlanContent)
         }
+        if (customPrompt != null) {
+            systemPrompt += """
+
+[REQUIRED APPLICATION OUTPUT]
+Preserve the custom instructions above, but return one valid JSON object with:
+- targetDate: required ISO date YYYY-MM-DD
+- tasks: array of objects with title, dueDate (YYYY-MM-DD), dueTime (HH:mm or null), taskListId, and notes
+- events: array of objects with title, date (YYYY-MM-DD), startTime (HH:mm), endTime (HH:mm), and description
+- wakeupDate (YYYY-MM-DD or empty) and wakeupTime (HH:mm or empty)
+- sleepStartTime (HH:mm or empty), distractionTimeMinutes (integer 0-120), and mentorship (string)
+Use dates and times from the plan, interpreting relative dates against the reference date. Do not invent dates in place of missing AI output.
+""".trimIndent()
+        }
 
         val userMessage = """Please extract the tasks and events from my plan document.
+
+[REFERENCE DATE]
+$referenceDate
+Use this date only to interpret relative dates such as "tomorrow" or "the day after tomorrow". Prefer explicit dates in the plan document.
 
 [AVAILABLE TASK LISTS]
 $listsContext
@@ -275,10 +294,15 @@ OUTPUT FORMAT:
      * Use {plan_content} and {list_context} as placeholders.
      */
     fun getDefaultPlanPromptTemplate(): String {
-        return """You are an advanced productivity extraction AI. 
-Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme precision.
+        return """You are an advanced planning assistant. Read the full plan document and return a precise, executable plan.
 
 [STRICT EXTRACTION RULES]
+0. DATES:
+   - Identify the plan's target date from the document. Convert relative dates using the REFERENCE DATE in the user message.
+   - Return every date as ISO format YYYY-MM-DD. Do not assume the plan is for tomorrow when the document specifies another date.
+   - Set "targetDate" to the date the overall plan is for. If individual items name a different date, use that item's date.
+   - Use "targetDate" for tasks or events whose date is not separately stated. Do not invent dates outside the plan.
+
 1. TASKS:
    - Extract ONLY actionable task mentions that are explicitly listed.
    - NEGATIVE CONSTRAINT: Do NOT infer or "hallucinate" tasks that are not clearly written.
@@ -287,28 +311,32 @@ Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme
    - CRITICAL: You MUST use one of the "ID"s provided (e.g. "MTIzNDU..."). Do NOT use names or labels.
    - SELECTION LOGIC: If a task matches a specific list description, use that ID. Only use "@default" if NO other list matches.
    - DISTRIBUTE tasks wisely across specialized lists.
-   - DUE TIME: If a specific time is mentioned (e.g., "14:00 Finish report"), extract it as "startTime" in STRICT 24-hour HH:mm format. 
+   - Return "dueDate" for every task as YYYY-MM-DD. Use the date stated for that task, or "targetDate" when no separate date is stated.
+   - Return "dueTime" for every task as 24-hour HH:mm. Use a time stated in the plan; otherwise choose a sensible time from its schedule and task order. Use null only when no reasonable time can be determined.
+   - Do not assign a fixed default due date or time in the app; provide your date and time in the response.
 
-2. CALENDAR EVENTS: 
-   - ONLY extract productive/focused study or work sessions.
-   - NEGATIVE CONSTRAINT: DO NOT extract Sleep, Travel, Commute, Relax, Eating, Gym, or Leisure activities as events.
-   - TIME: Must have both "startTime" and "endTime" in STRICT 24-hour HH:mm format.
+2. CALENDAR EVENTS:
+   - Decide which scheduled activities in the plan should become calendar events; do not restrict events to a fixed category of activity.
+   - Include planned work/study, exercise, appointments, travel, breaks, or other activities when the plan gives them a useful schedule.
+   - Do not invent activities. Use stated time blocks, or infer a reasonable block only when the plan clearly schedules the activity but omits exact times.
+   - Return each event's "date" as YYYY-MM-DD and both "startTime" and "endTime" in strict 24-hour HH:mm format.
+   - Use the actual date stated for that event, or "targetDate" if the event has no separate date.
 
-4. WAKE UP TIME: (Constraint: AI Decision)
-   - Based on the plan's first activity, determine the optimal "wakeupTime" (STRICT 24-hour HH:mm).
+3. WAKE UP ALARM:
+   - Return "wakeupDate" (YYYY-MM-DD) and "wakeupTime" (24-hour HH:mm) based on the plan's first activity and explicit sleep/wake instructions.
    - If the plan starts at 06:00, wake up might be 05:30.
-   - IMPORTANT: If no clear start time is found, return empty string "".
+   - Do not schedule an alarm if the plan gives no reasonable wake time; return empty strings for both fields.
  
- 5. SLEEP START TIME: (Constraint: AI Decision)
+4. SLEEP START TIME:
     - Determine the planned "sleepStartTime" (STRICT 24-hour HH:mm).
     - Look for "Sleep", "Bed", "Wind down" at the end of the plan.
     - If not explicitly stated, infer a reasonable time (e.g. 23:00) based on the day's intensity.
  
- 6. MENTORSHIP (Short Advice):
-   - Provide a 2-3 sentence punchy piece of advice for the user to succeed tomorrow.
+5. MENTORSHIP (Short Advice):
+   - Provide a 2-3 sentence punchy piece of advice for the user to succeed on the plan date.
    - Focus on mindset, energy, or specific focus from the plan.
  
- 7. DISTRACTION TIME: (AI Decision based on day intensity)
+6. DISTRACTION TIME: (AI Decision based on plan intensity)
    - Determine a reasonable "distractionTimeMinutes" (integer, 0-120) for allowed non-productive app usage.
    - LOGIC: Heavy work days with many tasks = lower distraction time (30-45 min).
    - Light days or rest days = higher allowed distraction (60-90 min).
@@ -318,14 +346,17 @@ Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme
 [JSON OUTPUT FORMAT]
 (CRITICAL: Output EXACTLY this JSON structure. NO MARKDOWN. NO PREAMBLE. NO OTHER TEXT)
 {
+  "targetDate": "YYYY-MM-DD",
   "wakeupTime": "HH:mm or empty",
+  "wakeupDate": "YYYY-MM-DD or empty",
   "sleepStartTime": "HH:mm or empty",
   "distractionTimeMinutes": 60,
   "mentorship": "Your advice string here",
   "tasks": [
     {
       "title": "Clean task title",
-      "startTime": "HH:mm or null",
+      "dueDate": "YYYY-MM-DD",
+      "dueTime": "HH:mm or null",
       "taskListId": "EXACT_ID_FROM_CONTEXT",
       "notes": "Details"
     }
@@ -333,6 +364,7 @@ Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme
   "events": [
     {
       "title": "Productive Session Title",
+      "date": "YYYY-MM-DD",
       "startTime": "HH:mm",
       "endTime": "HH:mm",
       "description": "Details"
@@ -423,48 +455,57 @@ Analyze the user's "Plan for Tomorrow" and extract actionable items with extreme
             }
         }
 
-        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(requestBody.toString()) }
+        try {
+            conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(requestBody.toString()) }
 
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            val errBody = try {
-                conn.errorStream?.bufferedReader()?.readText()?.take(300) ?: "No error body"
-            } catch (_: Exception) { "Unable to read error body" }
-            TerminalLogger.log("NIGHTLY AI ERROR (${provider.displayName} HTTP $code): $errBody")
-            throw Exception("${provider.displayName} API error ($code): $errBody")
-        }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = try {
+                    conn.errorStream?.bufferedReader()?.readText()?.take(300) ?: "No error body"
+                } catch (_: Exception) { "Unable to read error body" }
+                TerminalLogger.log("NIGHTLY AI ERROR (${provider.displayName} HTTP $code): $errBody")
+                throw Exception("${provider.displayName} API error ($code): $errBody")
+            }
 
-        val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val jsonResponse = JSONObject(response)
+            val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val jsonResponse = JSONObject(response)
 
-        return when (provider.apiFormat) {
-            AIProviderCatalog.ApiFormat.ANTHROPIC_MESSAGES -> {
-                val contentArr = jsonResponse.optJSONArray("content")
-                if (contentArr != null && contentArr.length() > 0) {
-                    buildString {
-                        for (i in 0 until contentArr.length()) {
-                            val block = contentArr.optJSONObject(i)
-                            if (block?.optString("type") == "text") {
-                                append(block.optString("text", ""))
+            val result = when (provider.apiFormat) {
+                AIProviderCatalog.ApiFormat.ANTHROPIC_MESSAGES -> {
+                    val contentArr = jsonResponse.optJSONArray("content")
+                    if (contentArr != null && contentArr.length() > 0) {
+                        buildString {
+                            for (i in 0 until contentArr.length()) {
+                                val block = contentArr.optJSONObject(i)
+                                if (block?.optString("type") == "text") {
+                                    append(block.optString("text", ""))
+                                }
                             }
                         }
+                    } else {
+                        jsonResponse.toString()
                     }
-                } else {
-                    jsonResponse.toString()
+                }
+                AIProviderCatalog.ApiFormat.OPENAI_COMPATIBLE -> {
+                    if (jsonResponse.has("choices")) {
+                        jsonResponse.getJSONArray("choices")
+                            .getJSONObject(0)
+                            .getJSONObject("message")
+                            .getString("content")
+                    } else if (jsonResponse.has("response")) {
+                        jsonResponse.getString("response")
+                    } else {
+                        jsonResponse.toString()
+                    }
                 }
             }
-            AIProviderCatalog.ApiFormat.OPENAI_COMPATIBLE -> {
-                if (jsonResponse.has("choices")) {
-                    jsonResponse.getJSONArray("choices")
-                        .getJSONObject(0)
-                        .getJSONObject("message")
-                        .getString("content")
-                } else if (jsonResponse.has("response")) {
-                    jsonResponse.getString("response")
-                } else {
-                    jsonResponse.toString()
-                }
-            }
+            NetworkIssueReporter.clearLastRequestFailure(context)
+            return result
+        } catch (e: Exception) {
+            NetworkIssueReporter.reportRequestFailure(context, e)
+            throw e
+        } finally {
+            conn.disconnect()
         }
     }
 

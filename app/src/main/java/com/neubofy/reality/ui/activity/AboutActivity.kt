@@ -426,13 +426,19 @@ fun MarkdownContent() {
 
         withContext(Dispatchers.IO) {
             try {
-                val content = URL(AboutActivity.ABOUT_MD_URL).readText()
+                val connection = URL(AboutActivity.ABOUT_MD_URL).openConnection().apply {
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                }
+                val content = connection.getInputStream().bufferedReader().use { it.readText() }
+                com.neubofy.reality.utils.NetworkIssueReporter.clearLastRequestFailure(context)
                 withContext(Dispatchers.Main) {
                     markdownContent = content
                     prefs.edit().putString("markdown_content", content).apply()
                 }
             } catch (e: Exception) {
                 TerminalLogger.log("ERROR: ${e.message}")
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             }
         }
     }

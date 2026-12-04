@@ -382,6 +382,7 @@ class NightlyProtocolExecutor(
     }
     
     private fun handleError(e: Exception) {
+        com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
         TerminalLogger.log("Nightly: Error: ${e.message}")
         listener.onError(-1, e.message ?: "Unknown error")
     }

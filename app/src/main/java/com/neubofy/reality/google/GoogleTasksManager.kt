@@ -60,6 +60,7 @@ object GoogleTasksManager {
                     it.title?.replace("\\s+".toRegex(), " ")?.trim()?.lowercase() == target 
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error finding list - ${e.message}")
                 null
             }
@@ -76,6 +77,7 @@ object GoogleTasksManager {
                 val taskList = TaskList().setTitle(title)
                 service.tasklists().insert(taskList).execute()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error creating list - ${e.message}")
                 null
             }
@@ -89,10 +91,12 @@ object GoogleTasksManager {
         return withContext(Dispatchers.IO) {
             val service = getTasksService(context) 
                 ?: throw IllegalStateException("Not signed in")
-            val result = service.tasks().list(taskListId)
-                .setShowCompleted(true)
-                .setShowHidden(true)
-                .execute()
+            val result = GoogleAuthManager.runWithAutoTokenRefresh(context) {
+                service.tasks().list(taskListId)
+                    .setShowCompleted(true)
+                    .setShowHidden(true)
+                    .execute()
+            }
             result.items ?: emptyList()
         }
     }
@@ -113,13 +117,17 @@ object GoogleTasksManager {
                 .format(java.util.Date())
             
             // Get all task lists
-            val taskLists = service.tasklists().list().execute().items ?: emptyList()
+            val taskLists = GoogleAuthManager.runWithAutoTokenRefresh(context) {
+                service.tasklists().list().execute()
+            }.items ?: emptyList()
             
             for (taskList in taskLists) {
-                val tasks = service.tasks().list(taskList.id)
-                    .setShowCompleted(true)
-                    .setShowHidden(true)
-                    .execute().items ?: continue
+                val tasks = GoogleAuthManager.runWithAutoTokenRefresh(context) {
+                    service.tasks().list(taskList.id)
+                        .setShowCompleted(true)
+                        .setShowHidden(true)
+                        .execute()
+                }.items ?: continue
                 
                 for (task in tasks) {
                     // Check if due today
@@ -207,6 +215,7 @@ object GoogleTasksManager {
                 TerminalLogger.log("TASKS API: Planned=$totalPlanned, Completed=${completedTasks.size}, Pending=${dueTasks.size} for $date")
                 
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error fetching tasks - ${e.message}")
             }
             
@@ -235,6 +244,7 @@ object GoogleTasksManager {
                 
                 service.tasks().insert(taskListId, task).execute()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error creating task - ${e.message}")
                 null
             }
@@ -250,6 +260,7 @@ object GoogleTasksManager {
                 val service = getTasksService(context) ?: return@withContext null
                 service.tasks().update(taskListId, taskId, task).execute()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error updating task - ${e.message}")
                 null
             }
@@ -268,6 +279,7 @@ object GoogleTasksManager {
                 service.tasks().update(taskListId, taskId, task).execute()
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error completing task - ${e.message}")
                 false
             }
@@ -284,6 +296,7 @@ object GoogleTasksManager {
                 service.tasks().delete(taskListId, taskId).execute()
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("TASKS API: Error deleting task - ${e.message}")
                 false
             }

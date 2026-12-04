@@ -51,6 +51,7 @@ object GoogleSheetsManager {
                 emptyList()
             }
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             TerminalLogger.log("Sheets Error: Failed to get headers - ${e.message}")
             emptyList()
         }
@@ -94,6 +95,7 @@ object GoogleSheetsManager {
 
             true
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             TerminalLogger.log("Sheets Error: Failed to verify columns - ${e.message}")
             false
         }

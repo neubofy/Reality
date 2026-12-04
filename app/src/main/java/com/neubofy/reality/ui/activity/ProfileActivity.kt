@@ -613,7 +613,7 @@ class ProfileActivity : BaseActivity() {
                 progressBar.isIndeterminate = false
                 kotlinx.coroutines.delay(2000)
                 dialog.dismiss()
-                Toast.makeText(this@ProfileActivity, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
+                showOperationErrorToast("Failed: ${e.message}", e)
             }
         }
     }
@@ -703,7 +703,7 @@ class ProfileActivity : BaseActivity() {
                 Toast.makeText(this@ProfileActivity, "Folders verified and saved!", Toast.LENGTH_SHORT).show()
 
             } catch (e: Exception) {
-                Toast.makeText(this@ProfileActivity, "Verification failed: ${e.message}", Toast.LENGTH_LONG).show()
+                showOperationErrorToast("Verification failed: ${e.message}", e)
             }
         }
     }
@@ -816,7 +816,7 @@ class ProfileActivity : BaseActivity() {
                 progressBar.isIndeterminate = false
                 kotlinx.coroutines.delay(2000)
                 dialog.dismiss()
-                Toast.makeText(this@ProfileActivity, "Search failed: ${e.message}", Toast.LENGTH_LONG).show()
+                showOperationErrorToast("Search failed: ${e.message}", e)
             }
         }
     }
@@ -901,7 +901,7 @@ class ProfileActivity : BaseActivity() {
                     Toast.makeText(this@ProfileActivity, "Failed to create Reality Sheet", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(this@ProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                showOperationErrorToast("Error: ${e.message}", e)
             }
             loadSetupData()
         }
@@ -940,8 +940,11 @@ private fun useExistingSheet() {
                                     showManualSheetInputDialog()
                                 }
                             } catch (e: Exception) {
-                                Toast.makeText(this@ProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
-                                showManualSheetInputDialog()
+                                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(this@ProfileActivity, e)
+                                if (!com.neubofy.reality.utils.NetworkIssueReporter.isNetworkFailure(e)) {
+                                    Toast.makeText(this@ProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                                    showManualSheetInputDialog()
+                                }
                             }
                             loadSetupData()
                         }
@@ -950,8 +953,11 @@ private fun useExistingSheet() {
                     }
                 }
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(this@ProfileActivity, e)
                 withContext(Dispatchers.Main) {
-                    showManualSheetInputDialog()
+                    if (!com.neubofy.reality.utils.NetworkIssueReporter.isNetworkFailure(e)) {
+                        showManualSheetInputDialog()
+                    }
                 }
             }
         }
@@ -992,7 +998,7 @@ private fun useExistingSheet() {
                                 tvSheetInfo?.text = "No sheet configured."
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(this@ProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                            showOperationErrorToast("Error: ${e.message}", e)
                             tvSheetInfo?.text = "No sheet configured."
                         }
                         loadSetupData()
@@ -1002,6 +1008,15 @@ private fun useExistingSheet() {
             .setNegativeButton("Cancel", null)
             .show()
     }
+
+    private fun showOperationErrorToast(message: String, error: Throwable) {
+        val reporter = com.neubofy.reality.utils.NetworkIssueReporter
+        reporter.reportRequestFailure(this, error)
+        if (!reporter.isNetworkFailure(error) && reporter.getLastRequestFailure(this) == null) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     companion object {
         private const val REQUEST_AUTH_TASKS = 1001
         private const val REQUEST_AUTH_DRIVE = 1002

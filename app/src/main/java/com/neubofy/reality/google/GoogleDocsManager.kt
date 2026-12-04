@@ -23,6 +23,15 @@ import kotlinx.coroutines.withContext
 object GoogleDocsManager {
     
     private const val APP_NAME = "Reality"
+
+    private inline fun <T> withNetworkReporting(context: Context, request: () -> T): T {
+        return try {
+            request()
+        } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
+            throw e
+        }
+    }
     
     private fun getDocsService(context: Context): Docs? {
         val credential = GoogleAuthManager.getGoogleCredential(context) ?: return null
@@ -49,7 +58,9 @@ object GoogleDocsManager {
                 this.title = title
             }
             
-            val createdDoc = service.documents().create(doc).execute()
+            val createdDoc = withNetworkReporting(context) {
+                service.documents().create(doc).execute()
+            }
             TerminalLogger.log("DOCS API: Created document with ID: ${createdDoc.documentId}")
             createdDoc.documentId
         }
@@ -74,10 +85,12 @@ object GoogleDocsManager {
             
             val safeTitle = title.replace("\\", "\\\\").replace("'", "\\'")
             val query = "name = '$safeTitle' and mimeType = 'application/vnd.google-apps.document' and trashed = false"
-            val existing = driveService.files().list()
-                .setQ(query)
-                .setFields("files(id, name)")
-                .execute()
+            val existing = withNetworkReporting(context) {
+                driveService.files().list()
+                    .setQ(query)
+                    .setFields("files(id, name)")
+                    .execute()
+            }
             
             if (existing.files?.isNotEmpty() == true) {
                 TerminalLogger.log("DOCS API: Found existing doc '$title'")
@@ -92,7 +105,9 @@ object GoogleDocsManager {
                 this.title = title
             }
             
-            val createdDoc = service.documents().create(doc).execute()
+            val createdDoc = withNetworkReporting(context) {
+                service.documents().create(doc).execute()
+            }
             TerminalLogger.log("DOCS API: Created document '$title' with ID: ${createdDoc.documentId}")
             Pair(createdDoc.documentId, true)
         }
@@ -114,6 +129,7 @@ object GoogleDocsManager {
                 
                 sb.toString()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DOCS API: Error reading document - ${e.message}")
                 null
             }
@@ -169,6 +185,7 @@ object GoogleDocsManager {
                 TerminalLogger.log("DOCS API: Appended text to document")
                 true
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DOCS API: Error appending text - ${e.message}")
                 false
             }
@@ -184,6 +201,7 @@ object GoogleDocsManager {
                 val service = getDocsService(context) ?: return@withContext null
                 service.documents().get(documentId).execute()
             } catch (e: Exception) {
+                com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
                 TerminalLogger.log("DOCS API: Error getting document metadata - ${e.message}")
                 null
             }

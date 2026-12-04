@@ -16,6 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.json.JSONObject
@@ -109,7 +110,7 @@ class NightlyPhasePlanning(
             val title = getPlanTitle()
             val template = prefs.getString("template_plan", NightlySteps.DEFAULT_PLAN_TEMPLATE) ?: NightlySteps.DEFAULT_PLAN_TEMPLATE
             val content = template
-                .replace("{date}", nextDay.format(DateTimeFormatter.ofPattern("EEEE, MMM d")))
+                .replace("{date}", nextDay.format(DateTimeFormatter.ISO_LOCAL_DATE))
                 .replace("{data}", "[Plan Details]")
 
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_CREATE_PLAN, "Searching for existing plan document in Google Drive...", listener)
@@ -170,6 +171,7 @@ class NightlyPhasePlanning(
             listener.onStepCompleted(NightlySteps.STEP_CREATE_PLAN, "Plan Doc Ready", title, docUrl)
             saveStepState(NightlySteps.STEP_CREATE_PLAN, StepProgress.STATUS_COMPLETED, "Plan Document Ready", resultJson, docUrl)
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_CREATE_PLAN, "Failed to create plan document: ${e.message}", listener)
             listener.onError(NightlySteps.STEP_CREATE_PLAN, "Failed to create plan: ${e.message}")
             saveStepState(NightlySteps.STEP_CREATE_PLAN, StepProgress.STATUS_ERROR, e.message)
@@ -219,7 +221,13 @@ class NightlyPhasePlanning(
             val taskListConfigs = withContext(Dispatchers.IO) {
                 AppDatabase.getDatabase(context).taskListConfigDao().getAll()
             }
-            val aiResponse = NightlyAIHelper.analyzePlan(context, nightlyModel, planContent, taskListConfigs)
+            val aiResponse = NightlyAIHelper.analyzePlan(
+                context,
+                nightlyModel,
+                planContent,
+                taskListConfigs,
+                referenceDate = diaryDate
+            )
             aiResponseForLog = aiResponse
 
             val cleanResponse = aiResponse.replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "").trim()
@@ -236,18 +244,36 @@ class NightlyPhasePlanning(
             }
 
             val json = JSONObject(jsonStr.trim())
-            val tasks = json.optJSONArray("tasks") ?: JSONArray()
-            val events = json.optJSONArray("events") ?: JSONArray()
+            val targetDate = parsePlanDate(json.optString("targetDate"), "targetDate")
+            val tasks = json.optJSONArray("tasks")
+                ?: throw IllegalArgumentException("AI response must include a tasks array.")
+            val events = json.optJSONArray("events")
+                ?: throw IllegalArgumentException("AI response must include an events array.")
             val mentorship = json.optString("mentorship", "No advice.")
+            require(json.has("wakeupTime")) { "AI response must include wakeupTime." }
+            require(json.has("wakeupDate")) { "AI response must include wakeupDate." }
+            require(json.has("sleepStartTime")) { "AI response must include sleepStartTime." }
             val wakeupTime = json.optString("wakeupTime", "")
+            val wakeupDateValue = json.optString("wakeupDate", "")
+            val wakeupDate = if (wakeupTime.isBlank() && (wakeupDateValue.isBlank() || wakeupDateValue == "null")) {
+                targetDate
+            } else {
+                parsePlanDate(wakeupDateValue, "wakeupDate")
+            }
             val sleepStartTime = json.optString("sleepStartTime", "")
-            val distractionTimeMinutes = json.optInt("distractionTimeMinutes", 60)
+            if (wakeupTime.isNotBlank()) parsePlanTime(wakeupTime, "wakeupTime")
+            if (sleepStartTime.isNotBlank()) parsePlanTime(sleepStartTime, "sleepStartTime")
+            val distractionTimeMinutes = (json.opt("distractionTimeMinutes") as? Number)?.toInt()
+                ?: throw IllegalArgumentException("AI response must include distractionTimeMinutes.")
+            require(distractionTimeMinutes in 0..120) {
+                "AI response distractionTimeMinutes must be between 0 and 120."
+            }
 
-            val nextDay = diaryDate.plusDays(1)
             val prefs = context.getSharedPreferences(NightlySteps.PREFS_NAME, Context.MODE_PRIVATE)
 
             var tasksCreated = 0
             var eventsCreated = 0
+            var actionsFailed = 0
             val createdItems = JSONArray()
 
             // 1. Google Tasks Sub-permission
@@ -257,39 +283,76 @@ class NightlyPhasePlanning(
                 for (i in 0 until tasks.length()) {
                     val taskLog = JSONObject()
                     try {
-                        val taskObj = tasks.optJSONObject(i) ?: continue
+                        val taskObj = tasks.optJSONObject(i)
+                            ?: throw IllegalArgumentException("AI returned an invalid task entry.")
                         val title = taskObj.optString("title", "").trim()
+                        if (title.isEmpty()) throw IllegalArgumentException("AI returned a task without a title.")
                         val notes = taskObj.optString("notes")
-                        val rawListId = taskObj.optString("taskListId", "@default")
-                        val startTime = taskObj.optString("startTime")
+                        val rawListId = taskObj.optString("taskListId").takeIf {
+                            it.isNotBlank() && it != "null"
+                        } ?: throw IllegalArgumentException("AI response must include a taskListId.")
+                        val dueDate = parsePlanDate(taskObj.optString("dueDate"), "task dueDate")
+                        require(taskObj.has("dueTime") || taskObj.has("startTime")) {
+                            "AI response must include a dueTime for task '$title'."
+                        }
+                        val dueTimeValue = taskObj.optString("dueTime").takeUnless {
+                            it.isBlank() || it == "null"
+                        } ?: taskObj.optString("startTime").takeUnless {
+                            it.isBlank() || it == "null"
+                        }
+                        val dueTime = dueTimeValue?.let { parsePlanTime(it, "task dueTime") }
 
-                        if (title.isNotEmpty()) {
-                            var finalTaskListId = "@default"
-                            val matchedConfig = taskListConfigs.find {
-                                it.googleListId == rawListId || it.displayName.equals(rawListId, ignoreCase = true)
-                            }
-                            if (matchedConfig != null) {
-                                finalTaskListId = matchedConfig.googleListId
-                            }
+                        val matchedConfig = taskListConfigs.find {
+                            it.googleListId == rawListId || it.displayName.equals(rawListId, ignoreCase = true)
+                        }
+                        val finalTaskListId = when {
+                            rawListId == "@default" -> "@default"
+                            matchedConfig != null -> matchedConfig.googleListId
+                            else -> throw IllegalArgumentException("AI returned an unknown taskListId.")
+                        }
+                        val finalTitle = if (dueTime != null) "$dueTime|$title" else title
+                        val dueDateForApi = "${dueDate.format(DateTimeFormatter.ISO_LOCAL_DATE)}T00:00:00.000Z"
+                        taskLog.put("title", finalTitle)
+                        taskLog.put("dueDate", dueDate.toString())
+                        taskLog.put("dueTime", dueTime?.toString() ?: "")
 
-                            val finalTitle = if (!startTime.isNullOrEmpty()) "$startTime|$title" else title
-                            val dueDate = nextDay.format(DateTimeFormatter.ISO_LOCAL_DATE) + "T09:00:00.000Z"
-
-                            val created = withContext(Dispatchers.IO) {
-                                com.neubofy.reality.google.GoogleTasksManager.createTask(context, finalTitle, notes, dueDate, finalTaskListId)
-                            }
-                            if (created != null) {
-                                tasksCreated++
-                                taskLog.put("title", finalTitle)
-                                taskLog.put("status", "SUCCESS")
-                            }
+                        val created = withContext(Dispatchers.IO) {
+                            com.neubofy.reality.google.GoogleTasksManager.createTask(
+                                context,
+                                finalTitle,
+                                notes,
+                                dueDateForApi,
+                                finalTaskListId
+                            )
+                        }
+                        if (created != null) {
+                            tasksCreated++
+                            taskLog.put("status", "SUCCESS")
+                        } else {
+                            actionsFailed++
+                            taskLog.put("status", "FAILED: Google Tasks did not return a created task.")
+                            NightlyRepository.logSubStep(
+                                context,
+                                diaryDate,
+                                NightlySteps.STEP_APPLY_PLAN,
+                                "Failed to create task '$finalTitle' for $dueDate.",
+                                listener
+                            )
                         }
                     } catch (e: Exception) {
-                        taskLog.put("status", "ERROR: ${e.message}")
+                        actionsFailed++
+                        taskLog.put("status", "FAILED: ${e.message ?: "Unknown error"}")
+                        NightlyRepository.logSubStep(
+                            context,
+                            diaryDate,
+                            NightlySteps.STEP_APPLY_PLAN,
+                            "Task action failed: ${e.message ?: "Unknown error"}",
+                            listener
+                        )
                     }
                     createdItems.put(taskLog)
                 }
-                NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Successfully created $tasksCreated tasks.", listener)
+                NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Created $tasksCreated tasks; $actionsFailed action(s) failed.", listener)
             } else if (applyTasks) {
                 NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "No tasks found to create.", listener)
             } else {
@@ -303,37 +366,58 @@ class NightlyPhasePlanning(
                 for (i in 0 until events.length()) {
                     val eventLog = JSONObject()
                     try {
-                        val eventObj = events.optJSONObject(i) ?: continue
+                        val eventObj = events.optJSONObject(i)
+                            ?: throw IllegalArgumentException("AI returned an invalid calendar event entry.")
                         val title = eventObj.optString("title", "").trim()
+                        if (title.isEmpty()) throw IllegalArgumentException("AI returned a calendar event without a title.")
+                        val eventDate = parsePlanDate(eventObj.optString("date"), "event date")
                         val startTimeStr = eventObj.optString("startTime", "")
                         val endTimeStr = eventObj.optString("endTime", "")
                         val description = eventObj.optString("description")
 
-                        if (title.isNotEmpty() && startTimeStr.isNotEmpty() && endTimeStr.isNotEmpty()) {
-                            val startParts = startTimeStr.split(":")
-                            val endParts = endTimeStr.split(":")
-                            if (startParts.size >= 2 && endParts.size >= 2) {
-                                val startMs = nextDay.atTime(startParts[0].toInt(), startParts[1].toInt())
-                                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                val endMs = nextDay.atTime(endParts[0].toInt(), endParts[1].toInt())
-                                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val startTime = parsePlanTime(startTimeStr, "event startTime")
+                        val endTime = parsePlanTime(endTimeStr, "event endTime")
+                        require(endTime > startTime) { "Calendar event endTime must be later than startTime." }
+                        val startMs = eventDate.atTime(startTime)
+                            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val endMs = eventDate.atTime(endTime)
+                            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-                                val eventId = withContext(Dispatchers.IO) {
-                                    com.neubofy.reality.google.GoogleCalendarManager.createEvent(context, title, startMs, endMs, description)
-                                }
-                                if (eventId != null) {
-                                    eventsCreated++
-                                    eventLog.put("title", title)
-                                    eventLog.put("status", "SUCCESS")
-                                }
-                            }
+                        eventLog.put("title", title)
+                        eventLog.put("date", eventDate.toString())
+                        eventLog.put("startTime", startTime.toString())
+                        eventLog.put("endTime", endTime.toString())
+                        val eventId = withContext(Dispatchers.IO) {
+                            com.neubofy.reality.google.GoogleCalendarManager.createEvent(context, title, startMs, endMs, description)
+                        }
+                        if (eventId != null) {
+                            eventsCreated++
+                            eventLog.put("status", "SUCCESS")
+                        } else {
+                            actionsFailed++
+                            eventLog.put("status", "FAILED: Google Calendar did not return a created event.")
+                            NightlyRepository.logSubStep(
+                                context,
+                                diaryDate,
+                                NightlySteps.STEP_APPLY_PLAN,
+                                "Failed to create calendar event '$title' for $eventDate.",
+                                listener
+                            )
                         }
                     } catch (e: Exception) {
-                        eventLog.put("status", "ERROR: ${e.message}")
+                        actionsFailed++
+                        eventLog.put("status", "FAILED: ${e.message ?: "Unknown error"}")
+                        NightlyRepository.logSubStep(
+                            context,
+                            diaryDate,
+                            NightlySteps.STEP_APPLY_PLAN,
+                            "Calendar event action failed: ${e.message ?: "Unknown error"}",
+                            listener
+                        )
                     }
                     createdItems.put(eventLog)
                 }
-                NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Successfully created $eventsCreated events.", listener)
+                NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Created $eventsCreated events; $actionsFailed action(s) failed.", listener)
             } else if (applyEvents) {
                 NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "No calendar events found to create.", listener)
             } else {
@@ -355,44 +439,47 @@ class NightlyPhasePlanning(
             if (applyAlarm && wakeupTime.isNotEmpty()) {
                 NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Scheduling wakeup alarm for $wakeupTime...", listener)
                 try {
-                    val parts = wakeupTime.split(":")
-                    if (parts.size == 2) {
-                        val alarmHour = parts[0].toInt()
-                        val alarmMin = parts[1].toInt()
+                    val alarmTime = parsePlanTime(wakeupTime, "wakeupTime")
+                    val alarmDateTime = wakeupDate.atTime(alarmTime).atZone(ZoneId.systemDefault())
+                    require(alarmDateTime.isAfter(java.time.ZonedDateTime.now())) {
+                        "AI wakeup alarm date and time are not in the future."
+                    }
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                    if (alarmManager != null) {
+                        val canSchedule = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            alarmManager.canScheduleExactAlarms()
+                        } else true
 
-                        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
-                        if (alarmManager != null) {
-                            val canSchedule = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                alarmManager.canScheduleExactAlarms()
-                            } else true
-
-                            if (canSchedule) {
-                                val prefsLoader = com.neubofy.reality.utils.SavedPreferencesLoader(context)
-                                val defaults = prefsLoader.getWakeupAlarmDefaults()
-                                val wakeupAlarms = prefsLoader.loadWakeupAlarms()
-                                wakeupAlarms.removeAll { it.id == "nightly_wakeup" }
-                                wakeupAlarms.add(com.neubofy.reality.data.model.WakeupAlarm(
-                                    id = "nightly_wakeup",
-                                    title = "Wake Up (AI Plan)",
-                                    description = "AI generated wakeup alarm.",
-                                    hour = alarmHour,
-                                    minute = alarmMin,
-                                    isEnabled = true,
-                                    repeatDays = emptyList(),
-                                    ringtoneUri = defaults.ringtoneUri,
-                                    vibrationEnabled = defaults.vibrationEnabled,
-                                    snoozeIntervalMins = defaults.snoozeIntervalMins,
-                                    maxAttempts = defaults.maxAttempts,
-                                    isDeleted = false
-                                ))
-                                prefsLoader.saveWakeupAlarms(wakeupAlarms)
-                                com.neubofy.reality.utils.WakeupAlarmScheduler.scheduleNextAlarm(context)
-                                alarmSet = true
-                                NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Wakeup alarm set successfully.", listener)
-                            }
+                        if (canSchedule) {
+                            val prefsLoader = com.neubofy.reality.utils.SavedPreferencesLoader(context)
+                            val defaults = prefsLoader.getWakeupAlarmDefaults()
+                            val wakeupAlarms = prefsLoader.loadWakeupAlarms()
+                            wakeupAlarms.removeAll { it.id == "nightly_wakeup" }
+                            wakeupAlarms.add(com.neubofy.reality.data.model.WakeupAlarm(
+                                id = "nightly_wakeup",
+                                title = "Wake Up (AI Plan)",
+                                description = "AI generated wakeup alarm for $wakeupDate.",
+                                hour = alarmTime.hour,
+                                minute = alarmTime.minute,
+                                isEnabled = true,
+                                repeatDays = emptyList(),
+                                ringtoneUri = defaults.ringtoneUri,
+                                vibrationEnabled = defaults.vibrationEnabled,
+                                snoozeIntervalMins = defaults.snoozeIntervalMins,
+                                maxAttempts = defaults.maxAttempts,
+                                isDeleted = false,
+                                scheduledDate = wakeupDate.toString()
+                            ))
+                            prefsLoader.saveWakeupAlarms(wakeupAlarms)
+                            com.neubofy.reality.utils.WakeupAlarmScheduler.scheduleNextAlarm(context)
+                            alarmSet = true
+                            NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Wakeup alarm set for $wakeupDate at $wakeupTime.", listener)
+                        } else {
+                            NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Exact alarm permission is not granted; the AI wakeup alarm was not scheduled.", listener)
                         }
                     }
                 } catch (e: Exception) {
+                    actionsFailed++
                     NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Warning: Failed to set wakeup alarm: ${e.message}", listener)
                 }
             } else if (applyAlarm) {
@@ -410,28 +497,49 @@ class NightlyPhasePlanning(
                 NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Distraction limit update skipped by user setting.", listener)
             }
 
-            val details = "$tasksCreated tasks, $eventsCreated events applied."
+            val details = "$tasksCreated tasks, $eventsCreated events applied; $actionsFailed action(s) failed."
             val resultJson = JSONObject().apply {
-                put("output", JSONObject().apply {
-                    put("tasksCount", tasksCreated)
-                    put("eventsCount", eventsCreated)
-                    put("wakeupTime", wakeupTime)
-                    put("sleepStartTime", sleepStartTime)
-                    put("alarmSet", alarmSet)
-                    put("distractionLimit", distractionTimeMinutes)
-                    put("mentorship", mentorship)
-                })
+                put("targetDate", targetDate.toString())
+                put("wakeupDate", wakeupDate.toString())
+                put("wakeupTime", wakeupTime)
+                put("sleepStartTime", sleepStartTime)
+                put("distractionTimeMinutes", distractionTimeMinutes)
+                put("mentorship", mentorship)
+                put("tasks", tasks)
+                put("events", events)
+                put("createdItems", createdItems)
+                put("tasksCreated", tasksCreated)
+                put("eventsCreated", eventsCreated)
+                put("actionsFailed", actionsFailed)
+                put("alarmSet", alarmSet)
             }.toString()
 
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, "Plan applied successfully.", listener)
             listener.onStepCompleted(NightlySteps.STEP_APPLY_PLAN, "Plan Applied", details)
             saveStepState(NightlySteps.STEP_APPLY_PLAN, StepProgress.STATUS_COMPLETED, details, resultJson)
         } catch (e: Exception) {
+            com.neubofy.reality.utils.NetworkIssueReporter.reportRequestFailure(context, e)
             val errMsg = "Failed to apply plan: ${e.message}."
             val rawLog = if (aiResponseForLog.isNotEmpty()) " Raw AI response was: $aiResponseForLog" else ""
             NightlyRepository.logSubStep(context, diaryDate, NightlySteps.STEP_APPLY_PLAN, errMsg + rawLog, listener)
             listener.onError(NightlySteps.STEP_APPLY_PLAN, errMsg)
             saveStepState(NightlySteps.STEP_APPLY_PLAN, StepProgress.STATUS_ERROR, e.message)
+        }
+    }
+
+    private fun parsePlanDate(value: String, fieldName: String): LocalDate {
+        return try {
+            LocalDate.parse(value)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("AI response must include a valid $fieldName in YYYY-MM-DD format.")
+        }
+    }
+
+    private fun parsePlanTime(value: String, fieldName: String): LocalTime {
+        return try {
+            LocalTime.parse(value)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("AI response must include a valid $fieldName in HH:mm format.")
         }
     }
 
