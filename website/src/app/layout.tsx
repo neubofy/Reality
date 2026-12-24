@@ -1,3 +1,4 @@
+import Script from "next/script";
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
 import Link from 'next/link';
@@ -226,6 +227,11 @@ export default function RootLayout({
             </div>
         </footer>
         <Analytics />
+        <Script
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={'{"token":"b5431c20efb1420fa8f101763b4903d0"}'}
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
